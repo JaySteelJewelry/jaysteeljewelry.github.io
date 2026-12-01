@@ -69,7 +69,7 @@ The static site cannot price an order, which is why the old checkout was removed
 | `GET /api/products` | Public products from Postgres (display only). |
 | `POST /api/orders` | Body `{ items: [{ sku, qty }], clientKey }` — `clientKey` is optional, but a cart should send one. Re-reads every price from the database, computes the total in integer cents, creates the PayPal order server-side, records it. Returns `{ id, reference, totalCents }`. The same `clientKey` again returns the same order (`200`, `replayed: true`) instead of creating a second one: it is the order reference, the PayPal `paypal-request-id` and the `order.created` idempotency key, so a double tap is safe. |
 | `POST /api/capture` | Body `{ orderID }`. Captures the approved PayPal order. Refuses a capture PayPal did not complete (anything but `COMPLETED`: `409 capture_not_completed`, nothing marked paid), refuses a retry of a capture that is still `PENDING` (`409`, `pending: true` — PayPal refuses a second capture; the webhook below settles it), refuses an amount that differs from the recorded total, then marks it paid and decrements stock once. |
-| `POST /api/paypal-webhook` | Called by PayPal, not by a browser. Signature-checked `PAYMENT.CAPTURE.*` events: a capture that completes after being `PENDING` marks the order paid, through the same path and the same `order.paid` idempotency key as a live capture. |
+| `POST /api/paypal-webhook` | Called by PayPal, not by a browser. Signature-checked `PAYMENT.CAPTURE.*` events: a capture that completes after being `PENDING` marks the order paid, through the same path and the same `order.paid` idempotency key as a live capture. A capture PayPal reports `REFUNDED` or `REVERSED` flips a paid order to `refunded` once the refund covers the whole total, so it stops counting as a sale; a partial refund leaves it paid, and a `COMPLETED` delivered after the refund cannot mark it paid again. |
 | `POST /api/subscribe` | Body `{ email }`. Stores one lowercased address in `subscribers`, once; a repeat is a no-op and the answer is the same either way, so the route cannot be used to test membership. Cross-origin posts, non-JSON bodies and junk addresses are refused. |
 
 Rules enforced in `server/pricing.mjs`: integer cents only; unknown/inactive/out-of-stock items refused; ≤10 of one piece and ≤25 lines; mixed currencies refused; anything the browser says about price, name or total is ignored. `server/http.mjs` rejects cross-origin posts, non-JSON bodies and bodies over 8 KB.
@@ -137,9 +137,15 @@ nothing.
 The body is authenticated, never trusted. The `PAYPAL-TRANSMISSION-*` headers and the parsed event are
 checked against PayPal's `/v1/notifications/verify-webhook-signature` with `PAYPAL_WEBHOOK_ID`;
 anything that is not an explicit `SUCCESS` gets `401` and touches no order. `PAYMENT.CAPTURE.DENIED`
-records the refusal and leaves the order retryable, money for the wrong amount is marked
-`amount_mismatch` for a human instead of shipping, and an unknown order or any other event type is
-acknowledged with `200` so PayPal stops repeating it. With no `PAYPAL_WEBHOOK_ID`, the route answers
+records the refusal and leaves the order retryable, `PAYMENT.CAPTURE.REFUNDED` and
+`PAYMENT.CAPTURE.REVERSED` flip a paid order to `refunded` once the refund covers the whole total
+(`seller_payable_breakdown.total_refunded_amount` when PayPal sends it, so two half refunds void the
+order on the second) — one statement guarded on `status = 'paid'`, so a redelivery changes nothing —
+and leave stock alone, because a refund does not prove the piece is back on the shelf. A partial
+refund, or a refund whose amount cannot be read, leaves the order paid; the paid path refuses a
+`refunded` row, so a `COMPLETED` that arrives after the refund cannot put the sale back. Money for the
+wrong amount is marked `amount_mismatch` for a human instead of shipping, and an unknown order or any
+other event type is acknowledged with `200` so PayPal stops repeating it. With no `PAYPAL_WEBHOOK_ID`, the route answers
 `503` rather than accepting an unverified body.
 
 `test/paypal-webhook.test.mjs` covers the guards with a fake verifier and a fake Svix client.
@@ -149,7 +155,7 @@ acknowledged with `200` so PayPal stops repeating it. With no `PAYPAL_WEBHOOK_ID
 1. `psql "$DATABASE_URL" -f db/schema.sql` — create `products`, `orders`, `order_items` and `subscribers`.
 2. Put real prices in the table: `node db/seed.mjs --file products.json` (or `--print` first to inspect the rows). Prices are converted to integer cents once, at import.
 3. Set the environment variables above on the host.
-4. In the PayPal dashboard, add a webhook at `https://<your-domain>/api/paypal-webhook` subscribed to `PAYMENT.CAPTURE.COMPLETED` and `PAYMENT.CAPTURE.DENIED`, and set its id as `PAYPAL_WEBHOOK_ID`. Without it, a `PENDING` capture (an eCheck) never becomes paid.
+4. In the PayPal dashboard, add a webhook at `https://<your-domain>/api/paypal-webhook` subscribed to `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.REFUNDED` and `PAYMENT.CAPTURE.REVERSED`, and set its id as `PAYPAL_WEBHOOK_ID`. Without it, a `PENDING` capture (an eCheck) never becomes paid.
 5. Build the storefront UI: read `/api/products`, then on "Checkout" call `POST /api/orders` with a `clientKey` minted once per cart (`crypto.randomUUID()`) and hand the returned `id` to the PayPal JS SDK (`createOrder: () => fetch("/api/orders", …)` — the guard test allows exactly that), then `POST /api/capture` on approval.
 6. Flip `/shop/` from the coming-soon page to the storefront and update `test/shop.test.mjs` (it intentionally fails if a page builds a PayPal order in the browser).
 
@@ -183,7 +189,7 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 
 ```bash
 npm start          # http://localhost:8787 — the site and /api/* on one origin
-npm test           # node --test test/*.test.mjs (107 tests, no network)
+npm test           # node --test test/*.test.mjs (115 tests, no network)
 npm run check:freshness   # feed, /season.ics and the home page's latest post still current? (warn 14 days, fail 30)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
 ```

@@ -52,6 +52,22 @@ function captureEvent(overrides = {}) {
   };
 }
 
+/** A refund or reversal delivery: PayPal sends the refund object, carrying our reference. */
+function takenBackEvent(eventType = "PAYMENT.CAPTURE.REFUNDED", overrides = {}) {
+  return {
+    id: "WH-EVENT-2",
+    event_type: eventType,
+    resource_type: "refund",
+    resource: {
+      id: "REFUND-1",
+      status: "COMPLETED",
+      amount: { value: "90.00", currency_code: "USD" },
+      custom_id: ORDER_ID,
+      ...overrides,
+    },
+  };
+}
+
 function post(body, headers = {}) {
   return new Request("https://site.test/api/paypal-webhook", {
     method: "POST",
@@ -140,6 +156,27 @@ test("a redelivered capture changes nothing the second time", async () => {
   assert.equal(messages.length, 1);
   assert.equal(messages[0].options.idempotencyKey, `order-paid-${ORDER_ID}`, "the same key swallows the duplicate");
 });
+
+/** A paid order that flips to `refunded` once, so a redelivery can be checked for a no-op. */
+function refundDb(order) {
+  const state = { status: order.status, refunds: 0 };
+  const calls = [];
+  return {
+    state,
+    calls,
+    query: async (text, params) => {
+      calls.push({ text, params });
+      if (/from orders where (id|paypal_order_id) = \$1/.test(text)) return [{ ...order, status: state.status }];
+      if (/update orders set status = 'refunded'/.test(text)) {
+        if (state.status !== "paid") return [];
+        state.status = "refunded";
+        state.refunds += 1;
+        return [{ id: params[0] }];
+      }
+      return [];
+    },
+  };
+}
 
 /**
  * A database that behaves like the real one: the paid transition and the stock write are one
@@ -233,6 +270,134 @@ test("a refused capture is recorded so the buyer can retry, and ships nothing", 
   assert.deepEqual(recorded.params, [ORDER_ID, "DENIED"], "the PENDING marker is replaced, so a retry can proceed");
   assert.equal(db.calls.filter((c) => /status = 'paid'/.test(c.text)).length, 0);
   assert.equal(svix.sent.length, 0);
+});
+
+test("a refunded capture stops counting as a paid order", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "paid" });
+
+  const res = await handlePayPalWebhook(post(takenBackEvent()), ENV, { db, paypal: verifier, svix });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, refunded: true });
+  assert.equal(db.state.status, "refunded", "the sale the money came back from is no longer paid");
+  assert.equal(db.state.refunds, 1);
+  assert.equal(
+    db.calls.filter((c) => /set status = 'paid'|set stock = greatest/.test(c.text)).length,
+    0,
+    "a refund never re-runs the paid path or moves the shelf",
+  );
+  assert.equal(svix.sent.length, 0, "nothing is announced as a sale");
+
+  const again = await handlePayPalWebhook(post(takenBackEvent()), ENV, { db, paypal: verifier, svix });
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { ok: true, refunded: false }, "a redelivery has nothing left to flip");
+  assert.equal(db.state.refunds, 1);
+});
+
+test("a reversed capture stops counting as a paid order", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "paid" });
+  const res = await handlePayPalWebhook(post(takenBackEvent("PAYMENT.CAPTURE.REVERSED")), ENV, {
+    db,
+    paypal: verifier,
+    svix,
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, refunded: true });
+  assert.equal(db.state.status, "refunded");
+  const flip = db.calls.find((c) => /update orders set status = 'refunded'/.test(c.text));
+  assert.deepEqual(flip.params, [ORDER_ID], "found by our own reference, flipped only if the order is paid");
+  assert.match(flip.text, /status = 'paid'/, "the guard is what makes a repeated delivery harmless");
+  assert.equal(svix.sent.length, 0);
+});
+
+test("a refund for an order that was never paid leaves it alone", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "created" });
+  const res = await handlePayPalWebhook(post(takenBackEvent()), ENV, { db, paypal: verifier, svix });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, refunded: false });
+  assert.equal(db.state.status, "created");
+  assert.equal(db.state.refunds, 0);
+});
+
+test("a partial refund leaves the order paid instead of voiding it", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "paid" });
+  const partial = takenBackEvent("PAYMENT.CAPTURE.REFUNDED", {
+    amount: { value: "30.00", currency_code: "USD" },
+    seller_payable_breakdown: { total_refunded_amount: { value: "30.00", currency_code: "USD" } },
+  });
+  const res = await handlePayPalWebhook(post(partial), ENV, { db, paypal: verifier, svix });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, reconciled: "partial_refund" });
+  assert.equal(db.state.status, "paid", "the buyer got some money back, not all of it: the sale stands");
+  assert.equal(db.calls.filter((c) => /update orders/.test(c.text)).length, 0, "nothing is written for a partial refund");
+  assert.equal(svix.sent.length, 0);
+});
+
+test("refunds that add up to the whole total void the order on the last one", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "paid" });
+  const refund = (id, amount, refundedTotal) =>
+    takenBackEvent("PAYMENT.CAPTURE.REFUNDED", {
+      id,
+      amount: { value: amount, currency_code: "USD" },
+      seller_payable_breakdown: { total_refunded_amount: { value: refundedTotal, currency_code: "USD" } },
+    });
+
+  const first = await handlePayPalWebhook(post(refund("REFUND-1", "45.00", "45.00")), ENV, { db, paypal: verifier, svix });
+  assert.deepEqual(await first.json(), { ok: true, reconciled: "partial_refund" });
+  assert.equal(db.state.status, "paid");
+
+  const second = await handlePayPalWebhook(post(refund("REFUND-2", "45.00", "90.00")), ENV, { db, paypal: verifier, svix });
+  assert.deepEqual(await second.json(), { ok: true, refunded: true }, "the running total is what decides, not one refund's amount");
+  assert.equal(db.state.status, "refunded");
+  assert.equal(db.state.refunds, 1);
+});
+
+test("a capture delivered after the refund cannot mark the order paid again", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "refunded" });
+  const res = await handlePayPalWebhook(post(captureEvent()), ENV, { db, paypal: verifier, svix });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, already: true });
+  assert.equal(db.state.status, "refunded", "the sale stays refunded");
+  assert.equal(
+    db.calls.filter((c) => /status = 'amount_mismatch'/.test(c.text)).length,
+    0,
+    "a late capture does not reopen a refunded order as a mismatch either",
+  );
+  assert.equal(svix.sent.length, 0, "a refunded order is not announced as a sale");
+  const mark = db.calls.find((c) => /update orders set status = 'paid'/.test(c.text));
+  assert.match(
+    mark.text,
+    /status not in \('paid', 'refunded'\)/,
+    "the statement itself refuses the refunded row, so the guard holds even when the read is stale",
+  );
+});
+
+test("a refund that lands before a late capture is not undone by a stale read", async () => {
+  // The order read said `paid`; by the time the paid statement runs the row is `refunded`, so the
+  // statement — which carries the guard asserted above — matches nothing.
+  const svix = fakeSvix();
+  const db = dbFor({ ...ORDER, status: "paid" }, { markReturns: [] });
+  const res = await handlePayPalWebhook(post(captureEvent()), ENV, { db, paypal: verifier, svix });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, already: true }, "nothing was marked, so nothing was won");
+
+  const messages = svix.sent.filter((c) => c.kind === "message");
+  assert.equal(messages.length, 1);
+  assert.equal(
+    messages[0].options.idempotencyKey,
+    `order-paid-${ORDER_ID}`,
+    "the same key as the original sale, so Svix collapses it rather than announcing money twice",
+  );
 });
 
 test("an unknown order, another event type, or a capture PayPal has not completed is acknowledged and left alone", async () => {

@@ -12,6 +12,12 @@
  * win, and `order.paid` is queued under `order-paid-<id>`, so a delivery PayPal repeats — which it does
  * after any non-2xx — changes nothing the second time.
  *
+ * The same event family takes money back: PAYMENT.CAPTURE.REFUNDED (the merchant refunded) and
+ * PAYMENT.CAPTURE.REVERSED (PayPal reversed it) flip a paid order to `refunded`, so it no longer
+ * counts as a sale — but only once the refund covers the whole total, because a partial refund is
+ * still a sale. That flip is one guarded statement, so a redelivery is a no-op, and the paid path
+ * refuses a `refunded` row, so a `COMPLETED` delivered after the refund cannot undo it.
+ *
  * With no PAYPAL_WEBHOOK_ID this route answers 503 rather than trusting an unsigned body: the signature
  * is the only authentication an inbound webhook has.
  */
@@ -19,7 +25,7 @@ import { amountToCents } from "../pricing.mjs";
 import { isPayPalConfigured, paypalConfig, verifyPayPalWebhook } from "../paypal.mjs";
 import { neonClient } from "../db.mjs";
 import { json, methodNotAllowed, readJson } from "../http.mjs";
-import { markAmountMismatch, markCaptureStatus, settlePaid } from "../settlement.mjs";
+import { markAmountMismatch, markCaptureStatus, settlePaid, settleRefunded } from "../settlement.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORDER_COLUMNS = `id, total_cents, status, capture_status`;
@@ -27,6 +33,25 @@ const ORDER_COLUMNS = `id, total_cents, status, capture_status`;
 const MAX_EVENT_BYTES = 64 * 1024;
 /** The only refusal event PayPal sends for a capture. `DECLINED`/`FAILED` are not real event names. */
 const REFUSED = "PAYMENT.CAPTURE.DENIED";
+/** The two ways captured money goes back: a refund we issued, or a reversal PayPal performed. */
+const TAKEN_BACK = new Set(["PAYMENT.CAPTURE.REFUNDED", "PAYMENT.CAPTURE.REVERSED"]);
+
+/**
+ * How much of the capture has gone back to the buyer, in cents. PayPal's running refunded total wins
+ * when the event carries one, because two half refunds only add up to the whole on the second; a
+ * reversal carries the captured amount itself. `null` when the event has no readable amount.
+ *
+ * @param {Record<string, any>} resource
+ * @returns {number|null}
+ */
+function refundedCents(resource) {
+  const total = (resource.seller_payable_breakdown || {}).total_refunded_amount || {};
+  try {
+    return amountToCents(total.value ?? (resource.amount || {}).value);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * @param {Request} req
@@ -88,6 +113,24 @@ export async function handlePayPalWebhook(req, env = process.env, deps = {}) {
     // short-circuit a retry, so the buyer is free to try again.
     await markCaptureStatus(db, order.id, "DENIED");
     return json({ ok: true, refused: "DENIED" });
+  }
+
+  if (TAKEN_BACK.has(event.event_type)) {
+    // Only a refund that gives the whole total back voids the sale: the schema has no partial state,
+    // and a buyer who got $30 of $90 back still bought the piece. An amount we cannot read is not
+    // proof of full coverage either, so that one is left for a human too.
+    const refunded = refundedCents(resource);
+    if (refunded === null) return json({ ok: true, reconciled: "refund_amount_unknown" });
+    if (refunded < Number(order.total_cents)) return json({ ok: true, reconciled: "partial_refund" });
+    // Money has gone back to the buyer, so the order must stop counting as a sale. `returning` from a
+    // `status = 'paid'` guard makes a repeated delivery a no-op instead of a second flip.
+    try {
+      const { won } = await settleRefunded(db, order);
+      return json({ ok: true, refunded: won });
+    } catch {
+      // Keep the order paid rather than lose the event: PayPal will deliver it again.
+      return json({ error: "order_not_updated" }, 503);
+    }
   }
 
   if (event.event_type !== "PAYMENT.CAPTURE.COMPLETED") return json({ ok: true, ignored: String(event.event_type) });
