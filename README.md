@@ -70,6 +70,7 @@ The static site cannot price an order, which is why the old checkout was removed
 | `POST /api/orders` | Body `{ items: [{ sku, qty }], clientKey }` — `clientKey` is optional, but a cart should send one. Re-reads every price from the database, computes the total in integer cents, creates the PayPal order server-side, records it. Returns `{ id, reference, totalCents }`. The same `clientKey` again returns the same order (`200`, `replayed: true`) instead of creating a second one: it is the order reference, the PayPal `paypal-request-id` and the `order.created` idempotency key, so a double tap is safe. |
 | `POST /api/capture` | Body `{ orderID }`. Captures the approved PayPal order. Refuses a capture PayPal did not complete (anything but `COMPLETED`: `409 capture_not_completed`, nothing marked paid), refuses a retry of a capture that is still `PENDING` (`409`, `pending: true` — PayPal refuses a second capture; the webhook below settles it), refuses an amount that differs from the recorded total, then marks it paid and decrements stock once. |
 | `POST /api/paypal-webhook` | Called by PayPal, not by a browser. Signature-checked `PAYMENT.CAPTURE.*` events: a capture that completes after being `PENDING` marks the order paid, through the same path and the same `order.paid` idempotency key as a live capture. A capture PayPal reports `REFUNDED` or `REVERSED` flips a paid order to `refunded` once PayPal reports the refund `COMPLETED` and it covers the whole total, so it stops counting as a sale; a pending or partial refund leaves it paid, and a `COMPLETED` delivered after the refund cannot mark it paid again. |
+| `GET`/`POST /api/webhook-retry` | Called by the host's scheduler, not by a browser. Drains the pending webhook deliveries whose backoff has elapsed, so a failed `order.paid` is retried without waiting for the next signup. Requires `Authorization: Bearer $CRON_SECRET` (`401` without it, `503` while it is unset) and answers `{ ok, retried, delivered }`. |
 | `POST /api/subscribe` | Body `{ email }`. Stores one lowercased address in `subscribers`, once; a repeat is a no-op and the answer is the same either way, so the route cannot be used to test membership. Cross-origin posts, non-JSON bodies and junk addresses are refused. |
 
 Rules enforced in `server/pricing.mjs`: integer cents only; unknown/inactive/out-of-stock items refused; ≤10 of one piece and ≤25 lines; mixed currencies refused; anything the browser says about price, name or total is ignored. `server/http.mjs` rejects cross-origin posts, non-JSON bodies and bodies over 8 KB.
@@ -87,6 +88,7 @@ Handlers speak standard `Request`/`Response`. `api/*.mjs` bridges them to Vercel
 | `SITE_ORIGIN` | server only | e.g. `https://your-project.vercel.app` — the only origin allowed to post orders. |
 | `WEBHOOK_URL` | server only | Where the outbound events are POSTed. Empty keeps every webhook silent. |
 | `WEBHOOK_SECRET` | server only | The signing secret the receiver verifies with (`openssl rand -base64 24`, optional `whsec_` prefix). |
+| `CRON_SECRET` | server only | The bearer token `/api/webhook-retry` requires (`openssl rand -hex 32`). Empty closes that route (503). Vercel Cron sends it automatically once it is set. |
 
 `.env.example` lists the webhook names with empty values; copy it to a git-ignored `.env.local` (or set them in the host's dashboard) and never commit a filled-in copy.
 
@@ -118,11 +120,15 @@ instead of announced twice.
 
 Sending is best-effort by design: a queue or delivery error is logged and the visitor's request still
 succeeds, because the subscriber is stored and the money is captured either way. A failed delivery
-stays `pending` with a backoff (30s, 2m, 10m, 1h, 6h) and is retried by the next event, so a quiet shop
-still recovers without a scheduler; after five attempts it is marked `failed` and given up on. Only the
-request that actually moves the order to `paid` decrements stock, and both happen in one statement, so
-a stock write that fails rolls the paid mark back and leaves the order for a retry rather than paid and
-never taken off the shelf.
+stays `pending` with a backoff (30s, 2m, 10m, 1h, 6h) and is retried by the next event — but a quiet
+shop may have no next event for days, so a scheduler also pumps the queue. `GET`/`POST
+/api/webhook-retry` drains what is due and answers `{ ok, retried, delivered }`; Netlify's scheduled
+function (`netlify/functions/webhook-retry.mjs`) runs the pump every 15 minutes, and `vercel.json`
+wires a Vercel Cron at 03:00 UTC because Hobby allows no schedule more frequent than daily. Any other
+scheduler works too: call the route with `Authorization: Bearer $CRON_SECRET`. After five attempts a
+row is marked `failed` and given up on. Only the request that actually moves the order to `paid`
+decrements stock, and both happen in one statement, so a stock write that fails rolls the paid mark back
+and leaves the order for a retry rather than paid and never taken off the shelf.
 
 Point `WEBHOOK_URL` at any https receiver (http is allowed only for localhost) and give it the same
 `WEBHOOK_SECRET`. Verify `webhook-signature` with that secret — `new Webhook(secret).verify(payload,
@@ -131,7 +137,8 @@ the body. There is no dashboard and no account to administer; `openssl rand -bas
 setup.
 
 `test/webhooks.test.mjs` covers the wiring with a fake table and a fake receiver — no network involved,
-and the signature is checked with an independent HMAC.
+and the signature is checked with an independent HMAC. `test/webhook-retry.test.mjs` covers the pump
+and the bearer check on its route.
 
 ### PayPal talks back — the inbound capture webhook
 
@@ -201,7 +208,7 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 
 ```bash
 npm start          # http://localhost:8787 — the site and /api/* on one origin
-npm test           # node --test test/*.test.mjs (120 tests, no network)
+npm test           # node --test test/*.test.mjs (130 tests, no network)
 npm run check:freshness   # feed, /season.ics and the home page's latest post still current? (warn 14 days, fail 30)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
 ```

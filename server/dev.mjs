@@ -15,6 +15,7 @@ import { handleOrders } from "./api/orders.mjs";
 import { handleCapture } from "./api/capture.mjs";
 import { handleSubscribe } from "./api/subscribe.mjs";
 import { handlePayPalWebhook } from "./api/paypal-webhook.mjs";
+import { handleWebhookRetry } from "./api/webhook-retry.mjs";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 const PORT = Number(process.env.PORT || 8787);
@@ -43,6 +44,7 @@ const ROUTES = {
   "/api/capture": handleCapture,
   "/api/subscribe": handleSubscribe,
   "/api/paypal-webhook": handlePayPalWebhook,
+  "/api/webhook-retry": handleWebhookRetry,
 };
 
 /** Turn a node:http request into a Request, run the handler, write the Response back. */

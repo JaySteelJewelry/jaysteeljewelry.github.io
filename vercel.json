@@ -30,5 +30,8 @@
   ],
   "rewrites": [
     { "source": "/server/:path*", "destination": "/404.html" }
+  ],
+  "crons": [
+    { "path": "/api/webhook-retry", "schedule": "0 3 * * *" }
   ]
 }

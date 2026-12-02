@@ -4,8 +4,9 @@
  * The site's key events — a new subscriber, an order created, an order paid — are written to
  * `webhook_deliveries` (db/schema.sql) and POSTed to `WEBHOOK_URL`. Postgres is the queue, so an
  * event survives an endpoint that is down: each row keeps its attempt count, the time of the next
- * try, and what the endpoint answered. A later event retries whatever is due (up to MAX_ATTEMPTS),
- * so a quiet shop still recovers without a scheduler to run.
+ * try, and what the endpoint answered. A later event retries whatever is due, and the scheduled
+ * pump (`retryDueWebhooks`, behind `/api/webhook-retry`) retries it on a timer, so a quiet shop
+ * recovers too. After MAX_ATTEMPTS the row is marked `failed` and given up on.
  *
  * An event is identified by its own key — a signup's address hash, an order's reference — and that
  * key is the table's primary key, so a retried request, or a PayPal event delivered twice, cannot
@@ -40,6 +41,8 @@ const BACKOFF_SECONDS = [30, 120, 600, 3600, 21600];
 const DELIVERY_TIMEOUT_MS = 5000;
 /** Due deliveries retried by one send, so the drain costs a bounded amount of time. */
 const DRAIN_LIMIT = 3;
+/** Batches one scheduled run may spend, so the route finishes inside a function's timeout. */
+const RETRY_BATCHES = 2;
 
 /** Claim one event. `do nothing` is the idempotency: the key has been announced already. */
 export const OUTBOX_QUEUE = `
@@ -199,18 +202,21 @@ async function attemptDelivery(db, config, id, eventType, payload, fetchImpl) {
 let draining = false;
 
 /**
- * Retry what is due. Every send also retries up to DRAIN_LIMIT older deliveries, so an endpoint
- * that was down recovers on the next piece of news instead of needing a scheduler.
+ * Retry what is due, batch by batch. A failed attempt moves its own row's `next_attempt_at` forward,
+ * so the next query cannot return the same row and the loop ends when nothing is due.
  * @param {{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}} db
  * @param {{url:string, secret:string, endpoint:URL}} config
  * @param {typeof fetch} fetchImpl
+ * @param {number} batches
+ * @returns {Promise<{retried:number, delivered:number}>}
  */
-async function drainDue(db, config, fetchImpl) {
-  if (draining) return;
-  draining = true;
-  try {
+async function drain(db, config, fetchImpl, batches) {
+  let retried = 0;
+  let delivered = 0;
+  for (let batch = 0; batch < batches; batch++) {
     const due = await db.query(OUTBOX_DUE, [DRAIN_LIMIT]);
-    for (const row of Array.isArray(due) ? due : []) {
+    if (!Array.isArray(due) || due.length === 0) break;
+    for (const row of due) {
       if (!row) continue;
       let payload = row.payload;
       if (typeof payload === "string") {
@@ -220,11 +226,59 @@ async function drainDue(db, config, fetchImpl) {
           continue;
         }
       }
-      await attemptDelivery(db, config, String(row.event_id), String(row.event_type), payload, fetchImpl);
+      retried += 1;
+      if (await attemptDelivery(db, config, String(row.event_id), String(row.event_type), payload, fetchImpl)) {
+        delivered += 1;
+      }
     }
+    if (due.length < DRAIN_LIMIT) break;
+  }
+  return { retried, delivered };
+}
+
+/**
+ * The one batch a send rides along, so an endpoint that was down recovers on the next piece of news
+ * without the send paying for the whole queue.
+ */
+async function drainDue(db, config, fetchImpl) {
+  if (draining) return;
+  draining = true;
+  try {
+    await drain(db, config, fetchImpl, 1);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     console.warn(`webhook retries skipped: ${detail.slice(0, 200)}`);
+  } finally {
+    draining = false;
+  }
+}
+
+/**
+ * The retry pump a scheduler calls. Relying on the next event to retry means a failed `order.paid`
+ * can sit for days in a quiet shop, so this drains the due rows on a timer instead.
+ *
+ * @param {Record<string,string|undefined>} [env]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, fetch?:typeof fetch}} [deps]
+ * @returns {Promise<{ok:boolean, reason?:string, skipped?:string, retried?:number, delivered?:number}>}
+ */
+export async function retryDueWebhooks(env = process.env, deps = {}) {
+  const config = webhookConfig(env);
+  if (!config.url || !config.secret) return { ok: false, reason: "webhooks_not_configured" };
+  const endpoint = endpointOf(config.url);
+  if (!endpoint) return { ok: false, reason: "insecure_endpoint" };
+  const db = deps.db || (env.DATABASE_URL ? neonClient(env.DATABASE_URL) : null);
+  if (!db) return { ok: false, reason: "webhooks_not_configured" };
+  // A send is already draining in this function: this run has nothing to add and must not wait.
+  if (draining) return { ok: true, skipped: "in_progress", retried: 0, delivered: 0 };
+
+  draining = true;
+  try {
+    const { retried, delivered } = await drain(db, { ...config, endpoint }, deps.fetch || fetch, RETRY_BATCHES);
+    return { ok: true, retried, delivered };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.warn(`webhook retries failed: ${detail.slice(0, 200)}`);
+    return { ok: false, reason: "outbox_failed" };
   } finally {
     draining = false;
   }
