@@ -33,7 +33,7 @@ Jacksonville, FL. Live: https://jaysteeljewelry.github.io — one home: Next mar
 
 ## Stack and hosting
 
-**Language: plain HTML + CSS + JavaScript (ESM) on Node 22+, no build step.** React was considered and rejected: three static pages plus a handful of serverless routes do not need a component tree, and a bundler would put a build between a one-line copy change and the live site. Its one dependency is `svix`, for outbound webhooks: the static pages still need no install and no build, but a checkout that runs the API does `npm install` first.
+**Language: plain HTML + CSS + JavaScript (ESM) on Node 22+, no build step.** React was considered and rejected: three static pages plus a handful of serverless routes do not need a component tree, and a bundler would put a build between a one-line copy change and the live site. It has no dependencies at all: outbound webhooks are signed with `node:crypto` in `server/webhooks.mjs`, so a checkout that runs the API has nothing to install and the static pages still need no build.
 
 **Hosting: Vercel, Hobby plan.** This repo is a personal, non-commercial project, so Vercel's free Hobby tier applies in full: the static site, Node functions at `/api/*`, real HTTP headers, preview deployments and instant rollback, all deployed from GitHub on push.
 
@@ -69,7 +69,7 @@ The static site cannot price an order, which is why the old checkout was removed
 | `GET /api/products` | Public products from Postgres (display only). |
 | `POST /api/orders` | Body `{ items: [{ sku, qty }], clientKey }` — `clientKey` is optional, but a cart should send one. Re-reads every price from the database, computes the total in integer cents, creates the PayPal order server-side, records it. Returns `{ id, reference, totalCents }`. The same `clientKey` again returns the same order (`200`, `replayed: true`) instead of creating a second one: it is the order reference, the PayPal `paypal-request-id` and the `order.created` idempotency key, so a double tap is safe. |
 | `POST /api/capture` | Body `{ orderID }`. Captures the approved PayPal order. Refuses a capture PayPal did not complete (anything but `COMPLETED`: `409 capture_not_completed`, nothing marked paid), refuses a retry of a capture that is still `PENDING` (`409`, `pending: true` — PayPal refuses a second capture; the webhook below settles it), refuses an amount that differs from the recorded total, then marks it paid and decrements stock once. |
-| `POST /api/paypal-webhook` | Called by PayPal, not by a browser. Signature-checked `PAYMENT.CAPTURE.*` events: a capture that completes after being `PENDING` marks the order paid, through the same path and the same `order.paid` idempotency key as a live capture. A capture PayPal reports `REFUNDED` or `REVERSED` flips a paid order to `refunded` once the refund covers the whole total, so it stops counting as a sale; a partial refund leaves it paid, and a `COMPLETED` delivered after the refund cannot mark it paid again. |
+| `POST /api/paypal-webhook` | Called by PayPal, not by a browser. Signature-checked `PAYMENT.CAPTURE.*` events: a capture that completes after being `PENDING` marks the order paid, through the same path and the same `order.paid` idempotency key as a live capture. A capture PayPal reports `REFUNDED` or `REVERSED` flips a paid order to `refunded` once PayPal reports the refund `COMPLETED` and it covers the whole total, so it stops counting as a sale; a pending or partial refund leaves it paid, and a `COMPLETED` delivered after the refund cannot mark it paid again. |
 | `POST /api/subscribe` | Body `{ email }`. Stores one lowercased address in `subscribers`, once; a repeat is a no-op and the answer is the same either way, so the route cannot be used to test membership. Cross-origin posts, non-JSON bodies and junk addresses are refused. |
 
 Rules enforced in `server/pricing.mjs`: integer cents only; unknown/inactive/out-of-stock items refused; ≤10 of one piece and ≤25 lines; mixed currencies refused; anything the browser says about price, name or total is ignored. `server/http.mjs` rejects cross-origin posts, non-JSON bodies and bodies over 8 KB.
@@ -85,43 +85,53 @@ Handlers speak standard `Request`/`Response`. `api/*.mjs` bridges them to Vercel
 | `PAYPAL_ENV` | server only | `sandbox` (default) or `live`. |
 | `PAYPAL_WEBHOOK_ID` | server only | The id of the PayPal webhook pointing at `/api/paypal-webhook`. Empty closes that route (503) rather than trusting an unsigned body. |
 | `SITE_ORIGIN` | server only | e.g. `https://your-project.vercel.app` — the only origin allowed to post orders. |
-| `SVIX_API_KEY` | server only | Svix API token for outbound webhooks (see below). Empty keeps every webhook silent. |
-| `SVIX_APP_ID` | server only | Optional. An existing Svix application id; empty uses/creates the `jaysteeljewelry` app. |
-| `SVIX_SERVER_URL` | server only | Optional regional Svix API base, e.g. `https://api.eu.svix.com`. |
+| `WEBHOOK_URL` | server only | Where the outbound events are POSTed. Empty keeps every webhook silent. |
+| `WEBHOOK_SECRET` | server only | The signing secret the receiver verifies with (`openssl rand -base64 24`, optional `whsec_` prefix). |
 
 `.env.example` lists the webhook names with empty values; copy it to a git-ignored `.env.local` (or set them in the host's dashboard) and never commit a filled-in copy.
 
 Until `DATABASE_URL` and the PayPal pair are set, every shop route answers **503 `shop_not_open`** and the shop stays the coming-soon page. That is the current state, by design. `/api/subscribe` follows the same rule, answering **503 `signup_not_open`**: the home page then finishes the signup through the visitor's mail app, so an address is never silently dropped.
 
-### Webhooks — the events leave through Svix
+### Webhooks — signed deliveries from our own outbox
 
-The site's key events are queued to Svix (`server/webhooks.mjs`), which signs each delivery to the
-**Standard Webhooks** spec (`svix-id`, `svix-timestamp`, `svix-signature`) and owns the retries and the
-delivery log. A customer endpoint that is down for an hour still gets the event; a `fetch()` fired from
-inside the handler would have lost it.
+The site's key events are written to `webhook_deliveries` (table in `db/schema.sql`, code in
+`server/webhooks.mjs`) and POSTed to `WEBHOOK_URL`, signed to the **Standard Webhooks** spec:
+`webhook-id`, `webhook-timestamp`, and `webhook-signature: v1,<base64 HMAC-SHA256 of
+"id.timestamp.body">`. Postgres is the queue, so an endpoint that is down for an hour still gets the
+event; a `fetch()` fired from inside the handler would have lost it. The row keeps the attempt count,
+the next try and what the endpoint answered, so the table doubles as the delivery log. The body is
+`{ type, data }`, because one endpoint receives all three events; the type is in `webhook-event-type`
+too.
 
-| Event | When | Payload |
+| Event | When | `data` |
 | --- | --- | --- |
 | `subscriber.created` | `POST /api/subscribe` inserts an address it did not already have | `{ email, source, subscribedAt }` |
 | `order.created` | `POST /api/orders` recorded the order | `{ reference, totalCents, currency, items: [{ sku, qty, unitCents }] }` |
 | `order.paid` | `POST /api/capture` or the inbound PayPal webhook marked the order paid and decremented stock | `{ reference, totalCents, status }` |
 
-Sending is best-effort by design: a Svix error (or a checkout with no `node_modules`) is logged and the
-visitor's request still succeeds, because the subscriber is stored and the money is captured either way.
-A repeat signup is not an event, and each message carries an idempotency key derived from its own
-reference, so a retried request cannot deliver the same event twice. Retries are safe in both
-directions: a capture that is retried after it already went through queues `order.paid` again under the
-same key, so an event whose first send never reached Svix is recovered, and one that did is collapsed
-instead of announced twice; only the request that actually moves the order to `paid` decrements stock,
-and both happen in one statement, so a stock write that fails rolls the paid mark back and leaves the
-order for a retry rather than paid and never taken off the shelf.
-If `SVIX_API_KEY` is set but
-`SVIX_APP_ID` is not, the first event asks Svix for the `jaysteeljewelry` application
-(`application.getOrCreate`) — one key is enough to start. Subscribe an endpoint to those event types in
-the Svix dashboard (or API), and verify the signature with the endpoint secret Svix shows there
-(`new Webhook(secret).verify(payload, headers)`), not by trusting the body.
+An event is identified by its own key — a signup's address hash, an order's reference — and that key
+is the table's primary key, so a retried request cannot deliver the same event twice: a key already
+`delivered` answers `already_delivered` and sends nothing. Retries are safe in both directions: a
+capture that is retried after it already went through queues `order.paid` again under the same key, so
+an event whose first attempt never reached the endpoint is recovered, and one that did is collapsed
+instead of announced twice.
 
-`test/webhooks.test.mjs` covers the wiring with a fake Svix client — no network involved.
+Sending is best-effort by design: a queue or delivery error is logged and the visitor's request still
+succeeds, because the subscriber is stored and the money is captured either way. A failed delivery
+stays `pending` with a backoff (30s, 2m, 10m, 1h, 6h) and is retried by the next event, so a quiet shop
+still recovers without a scheduler; after five attempts it is marked `failed` and given up on. Only the
+request that actually moves the order to `paid` decrements stock, and both happen in one statement, so
+a stock write that fails rolls the paid mark back and leaves the order for a retry rather than paid and
+never taken off the shelf.
+
+Point `WEBHOOK_URL` at any https receiver (http is allowed only for localhost) and give it the same
+`WEBHOOK_SECRET`. Verify `webhook-signature` with that secret — `new Webhook(secret).verify(payload,
+headers)` from any Standard Webhooks library works unchanged, or ten lines of HMAC — never by trusting
+the body. There is no dashboard and no account to administer; `openssl rand -base64 24` is the whole
+setup.
+
+`test/webhooks.test.mjs` covers the wiring with a fake table and a fake receiver — no network involved,
+and the signature is checked with an independent HMAC.
 
 ### PayPal talks back — the inbound capture webhook
 
@@ -138,17 +148,19 @@ The body is authenticated, never trusted. The `PAYPAL-TRANSMISSION-*` headers an
 checked against PayPal's `/v1/notifications/verify-webhook-signature` with `PAYPAL_WEBHOOK_ID`;
 anything that is not an explicit `SUCCESS` gets `401` and touches no order. `PAYMENT.CAPTURE.DENIED`
 records the refusal and leaves the order retryable, `PAYMENT.CAPTURE.REFUNDED` and
-`PAYMENT.CAPTURE.REVERSED` flip a paid order to `refunded` once the refund covers the whole total
-(`seller_payable_breakdown.total_refunded_amount` when PayPal sends it, so two half refunds void the
-order on the second) — one statement guarded on `status = 'paid'`, so a redelivery changes nothing —
-and leave stock alone, because a refund does not prove the piece is back on the shelf. A partial
-refund, or a refund whose amount cannot be read, leaves the order paid; the paid path refuses a
-`refunded` row, so a `COMPLETED` that arrives after the refund cannot put the sale back. Money for the
-wrong amount is marked `amount_mismatch` for a human instead of shipping, and an unknown order or any
+`PAYMENT.CAPTURE.REVERSED` flip a paid order to `refunded` once PayPal reports the refund `COMPLETED`
+and it covers the whole total (`seller_payable_breakdown.total_refunded_amount` when PayPal sends it,
+so two half refunds void the order on the second) — one statement guarded on `status = 'paid'`, so a
+redelivery changes nothing — and leave stock alone, because a refund does not prove the piece is back
+on the shelf. A refund PayPal has not completed (`PENDING`, `FAILED`, `CANCELLED` — its money has not
+gone back yet), a partial refund, or a refund whose amount cannot be read, leaves the order paid; the
+paid path refuses a `refunded` row, so a `COMPLETED` that arrives after the refund cannot put the sale
+back. Money for the wrong amount is marked `amount_mismatch` for a human instead of shipping, and an
+unknown order or any
 other event type is acknowledged with `200` so PayPal stops repeating it. With no `PAYPAL_WEBHOOK_ID`, the route answers
 `503` rather than accepting an unverified body.
 
-`test/paypal-webhook.test.mjs` covers the guards with a fake verifier and a fake Svix client.
+`test/paypal-webhook.test.mjs` covers the guards with a fake verifier and a fake outbound sender.
 
 ### Reopening the shop — the go-live checklist
 
@@ -189,13 +201,13 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 
 ```bash
 npm start          # http://localhost:8787 — the site and /api/* on one origin
-npm test           # node --test test/*.test.mjs (115 tests, no network)
+npm test           # node --test test/*.test.mjs (120 tests, no network)
 npm run check:freshness   # feed, /season.ics and the home page's latest post still current? (warn 14 days, fail 30)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
 ```
 
-`npm install` once: the API's one dependency is the Svix webhook SDK. The static pages themselves still
-need no build and no install, and with no `SVIX_API_KEY` the webhooks stay silent.
+There is nothing to install: the API has no dependencies. The static pages still need no build, and
+with no `WEBHOOK_URL`/`WEBHOOK_SECRET` the webhooks stay silent.
 
 ## Security & data handling
 

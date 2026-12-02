@@ -20,8 +20,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
-      - name: Install the one dependency (the Svix webhook SDK)
-        run: npm ci
       - name: Tests (site, links, shop API, circuit, feed rules, webhooks)
         run: node --test test/*.test.mjs
       - name: Every ?v= matches its asset

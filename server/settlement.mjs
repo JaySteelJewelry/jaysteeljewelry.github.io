@@ -38,16 +38,17 @@ with won as (
 select id from won`;
 
 /**
- * Queue the paid event for an order. Safe to call again for the same order: the idempotency key is
- * derived from the order's own id, so a repeat collapses into the message already in Svix.
+ * Queue the paid event for an order. Safe to call again for the same order: the key is derived from
+ * the order's own id, so a repeat collapses into the delivery already in the outbox.
  *
  * @param {{id:unknown, total_cents:unknown}} order
  * @param {string} status the PayPal capture status
  * @param {Record<string,string|undefined>} [env]
- * @param {{svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, outbound?:Function}} [deps]
  */
 export async function announcePaid(order, status, env = process.env, deps = {}) {
-  await sendWebhook(
+  const send = typeof deps.outbound === "function" ? deps.outbound : sendWebhook;
+  await send(
     WEBHOOK_EVENTS.orderPaid,
     { reference: String(order.id), totalCents: Number(order.total_cents), status },
     env,
@@ -62,7 +63,7 @@ export async function announcePaid(order, status, env = process.env, deps = {}) 
  * @param {{id:unknown, total_cents:unknown}} order
  * @param {string} status the PayPal capture status
  * @param {Record<string,string|undefined>} [env]
- * @param {{svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, outbound?:Function}} [deps]
  * @returns {Promise<{won:boolean}>} `won` is true only for the request that moved the row
  */
 export async function settlePaid(db, order, status, env = process.env, deps = {}) {
@@ -70,7 +71,7 @@ export async function settlePaid(db, order, status, env = process.env, deps = {}
   const won = Array.isArray(marked) ? marked.length > 0 : true;
   // A refunded order is not a sale, so it is not announced as one. The statement above refuses the
   // flip too; this keeps `order.paid` quiet even though `announcePaid` is otherwise safe to repeat.
-  if (String(order.status) !== "refunded") await announcePaid(order, status, env, deps);
+  if (String(order.status) !== "refunded") await announcePaid(order, status, env, { ...deps, db });
   return { won };
 }
 

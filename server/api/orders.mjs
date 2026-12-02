@@ -52,7 +52,7 @@ function replay(row) {
 /**
  * @param {Request} req
  * @param {Record<string,string|undefined>} [env]
- * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{create:(priced:unknown)=>Promise<{id:string}>}, svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{create:(priced:unknown)=>Promise<{id:string}>}, outbound?:Function}} [deps]
  */
 export async function handleOrders(req, env = process.env, deps = {}) {
   if (req.method !== "POST") return methodNotAllowed(req.method, ["POST"]);
@@ -149,7 +149,8 @@ export async function handleOrders(req, env = process.env, deps = {}) {
     return json({ error: "order_not_saved" }, 502);
   }
 
-  await sendWebhook(
+  const send = typeof deps.outbound === "function" ? deps.outbound : sendWebhook;
+  await send(
     WEBHOOK_EVENTS.orderCreated,
     {
       reference,

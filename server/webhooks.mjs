@@ -1,21 +1,31 @@
 /**
- * Outbound webhooks through Svix.
+ * Outbound webhooks: our own outbox in Postgres, signed to the Standard Webhooks spec.
  *
- * The site's key events — a new subscriber, an order created, an order paid — are queued as Svix
- * messages. Svix signs each delivery to the Standard Webhooks spec (svix-id / svix-timestamp /
- * svix-signature) and owns the retries and the delivery log, so a customer endpoint that is down
- * for an hour still gets the event instead of losing it to a swallowed fetch().
+ * The site's key events — a new subscriber, an order created, an order paid — are written to
+ * `webhook_deliveries` (db/schema.sql) and POSTed to `WEBHOOK_URL`. Postgres is the queue, so an
+ * event survives an endpoint that is down: each row keeps its attempt count, the time of the next
+ * try, and what the endpoint answered. A later event retries whatever is due (up to MAX_ATTEMPTS),
+ * so a quiet shop still recovers without a scheduler to run.
  *
- * Sending is always best-effort: a webhook that cannot be queued never fails the visitor's request,
- * because the subscriber is already stored and the money is already captured. The failure is logged
- * for the function's logs instead.
+ * An event is identified by its own key — a signup's address hash, an order's reference — and that
+ * key is the table's primary key, so a retried request, or a PayPal event delivered twice, cannot
+ * deliver the same news twice. The row stays after delivery as the delivery log.
  *
- * `svix` is the project's one dependency, and the only module that needs it. The static pages still
- * need nothing; a checkout that runs the API does `npm install` first. With no SVIX_API_KEY, nothing
- * is sent and the site and the shop behave exactly as before.
+ * Every delivery is signed to the **Standard Webhooks** spec — `webhook-id`, `webhook-timestamp`,
+ * and `webhook-signature: v1,<base64 HMAC-SHA256 of "id.timestamp.body">` — so a receiver verifies
+ * it the same way it verifies any provider that follows the spec. The body is `{ type, data }`:
+ * one endpoint receives all three events, so the type travels with the payload.
+ *
+ * Sending is always best-effort: a webhook that cannot be queued or delivered never fails the
+ * visitor's request, because the subscriber is already stored and the money is already captured.
+ * The failure is logged for the function's logs instead.
+ *
+ * This replaced Svix (package `svix`), which owned the same four jobs — signing, retries, the
+ * delivery log, idempotency — behind an account and a monthly fee. The signatures stay spec
+ * compatible, so a consumer that already verifies Standard Webhooks needs no new library.
  */
-import { createHash } from "node:crypto";
-import { Svix } from "svix";
+import { createHash, createHmac } from "node:crypto";
+import { neonClient } from "./db.mjs";
 
 export const WEBHOOK_EVENTS = Object.freeze({
   subscriberCreated: "subscriber.created",
@@ -23,59 +33,108 @@ export const WEBHOOK_EVENTS = Object.freeze({
   orderPaid: "order.paid",
 });
 
-/** The Svix application every event is filed under when SVIX_APP_ID is not given. */
-const DEFAULT_APP = { name: "JAY STEEL JEWELRY", uid: "jaysteeljewelry" };
+/** Attempts before a delivery is given up on, and the wait before each retry (seconds). */
+export const MAX_ATTEMPTS = 5;
+const BACKOFF_SECONDS = [30, 120, 600, 3600, 21600];
+/** A slow endpoint must not hold a buyer's request open. */
+const DELIVERY_TIMEOUT_MS = 5000;
+/** Due deliveries retried by one send, so the drain costs a bounded amount of time. */
+const DRAIN_LIMIT = 3;
+
+/** Claim one event. `do nothing` is the idempotency: the key has been announced already. */
+export const OUTBOX_QUEUE = `
+insert into webhook_deliveries (event_id, event_type, payload)
+values ($1, $2, $3::jsonb)
+on conflict (event_id) do nothing
+returning event_id`;
+
+/** What a key that would not insert is already up to. */
+export const OUTBOX_READ = `
+select status, attempts, next_attempt_at from webhook_deliveries where event_id = $1`;
+
+/** Take the next attempt. An empty result means another request owns it, or it is no longer pending. */
+export const OUTBOX_CLAIM = `
+update webhook_deliveries
+   set attempts = attempts + 1
+ where event_id = $1 and status = 'pending'
+returning attempts`;
+
+export const OUTBOX_DELIVERED = `
+update webhook_deliveries
+   set status = 'delivered', delivered_at = now(), last_status = $2, last_error = null
+ where event_id = $1`;
+
+export const OUTBOX_FAILED = `
+update webhook_deliveries
+   set last_status = $2,
+       last_error = $3,
+       status = case when $4::boolean then 'failed' else 'pending' end,
+       next_attempt_at = now() + make_interval(secs => $5::double precision)
+ where event_id = $1`;
+
+export const OUTBOX_DUE = `
+select event_id, event_type, payload
+  from webhook_deliveries
+ where status = 'pending' and next_attempt_at <= now()
+ order by next_attempt_at
+ limit $1`;
 
 /**
  * @param {Record<string,string|undefined>} [env]
- * @returns {{apiKey:string, appId:string, serverUrl:string|undefined}}
+ * @returns {{url:string, secret:string}}
  */
-export function svixConfig(env = process.env) {
+export function webhookConfig(env = process.env) {
   const read = (name) => String(env[name] == null ? "" : env[name]).trim();
-  return {
-    apiKey: read("SVIX_API_KEY"),
-    appId: read("SVIX_APP_ID"),
-    serverUrl: read("SVIX_SERVER_URL") || undefined,
-  };
+  return { url: read("WEBHOOK_URL"), secret: read("WEBHOOK_SECRET") };
+}
+
+/**
+ * https only, so order details never travel in the clear. Loopback http is allowed for a local
+ * receiver; nothing else is.
+ * @param {string} url
+ * @returns {URL|null}
+ */
+function endpointOf(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === "https:") return parsed;
+  const loopback = ["localhost", "127.0.0.1", "[::1]", "::1"];
+  if (parsed.protocol === "http:" && loopback.includes(parsed.hostname)) return parsed;
+  return null;
 }
 
 /** @param {Record<string,string|undefined>} [env] */
 export function isWebhookConfigured(env = process.env) {
-  return Boolean(svixConfig(env).apiKey);
-}
-
-/** One client per key, reused across invocations in the same warm function. */
-let clientCache = { key: "", client: /** @type {any} */ (null) };
-/** appKey -> Svix application id, so the lookup happens once per warm function. */
-const appIds = new Map();
-
-/**
- * @param {{apiKey:string, serverUrl:string|undefined}} config
- */
-function svixClient(config) {
-  const key = `${config.serverUrl || "https://api.svix.com"}\n${config.apiKey}`;
-  if (clientCache.key === key && clientCache.client) return clientCache.client;
-  const client = new Svix(config.apiKey, config.serverUrl ? { serverUrl: config.serverUrl } : {});
-  clientCache = { key, client };
-  return client;
+  const { url, secret } = webhookConfig(env);
+  return Boolean(endpointOf(url) && secret);
 }
 
 /**
- * Svix sends to an application, so the events need one. An existing app can be named with
- * SVIX_APP_ID; otherwise the first event asks Svix for the `jaysteeljewelry` app and creates it if
- * this organisation has never sent anything — one API key is then enough to start.
- *
- * @param {any} client
- * @param {{appId:string, serverUrl:string|undefined, apiKey:string}} config
+ * The HMAC key. The secret is base64 with an optional `whsec_` prefix, which is how the Standard
+ * Webhooks spec, `openssl rand -base64 24` and every receiver's verifier present it. A secret that
+ * does not decode to enough bytes is signed as typed, so a hand-written one still works.
+ * @param {string} secret
  */
-async function resolveAppId(client, config) {
-  if (config.appId) return config.appId;
-  const key = `${config.serverUrl || "https://api.svix.com"}\n${config.apiKey}`;
-  if (appIds.has(key)) return appIds.get(key);
-  const app = await client.application.getOrCreate(DEFAULT_APP, { idempotencyKey: `app-${DEFAULT_APP.uid}` });
-  const id = app && app.id ? String(app.id) : "";
-  if (id) appIds.set(key, id);
-  return id;
+function signingKey(secret) {
+  const raw = String(secret).replace(/^whsec_/, "");
+  const decoded = Buffer.from(raw, "base64");
+  return decoded.length >= 16 ? decoded : Buffer.from(String(secret), "utf8");
+}
+
+/**
+ * The `webhook-signature` header value for one delivery.
+ * @param {string} secret
+ * @param {string} id
+ * @param {string} timestamp seconds since the epoch, as sent
+ * @param {string} body the exact bytes that are POSTed
+ */
+export function signWebhook(secret, id, timestamp, body) {
+  const hmac = createHmac("sha256", signingKey(secret)).update(`${id}.${timestamp}.${body}`);
+  return `v1,${hmac.digest("base64")}`;
 }
 
 /** A stable, non-reversible id for an event that has no database id (a signup). */
@@ -84,33 +143,135 @@ export function eventId(...parts) {
 }
 
 /**
+ * One POST, with the outbox bookkeeping around it. Never throws: the caller's request has already
+ * succeeded, and a delivery that cannot be made is a retry, not an error for the visitor.
+ *
+ * @param {{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}} db
+ * @param {{url:string, secret:string, endpoint:URL}} config
+ * @param {string} id
+ * @param {string} eventType
+ * @param {Record<string, unknown>} payload
+ * @param {typeof fetch} fetchImpl
+ * @returns {Promise<boolean>} true when the endpoint answered 2xx
+ */
+async function attemptDelivery(db, config, id, eventType, payload, fetchImpl) {
+  const claimed = await db.query(OUTBOX_CLAIM, [id]);
+  if (Array.isArray(claimed) && claimed.length === 0) return false;
+  const attempts = Number(claimed && claimed[0] && claimed[0].attempts) || 1;
+
+  const body = JSON.stringify({ type: eventType, data: payload });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+
+  let status = 0;
+  let detail = "";
+  try {
+    const res = await fetchImpl(config.endpoint.href, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "jaysteeljewelry-webhooks/1 (+https://jaysteeljewelry.github.io/)",
+        "webhook-id": id,
+        "webhook-timestamp": timestamp,
+        "webhook-signature": signWebhook(config.secret, id, timestamp, body),
+        "webhook-event-type": eventType,
+      },
+      body,
+      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+    });
+    status = Number(res.status) || 0;
+    if (!res.ok) detail = await res.text().catch(() => "");
+  } catch (err) {
+    detail = err instanceof Error ? err.message : String(err);
+  }
+
+  if (status >= 200 && status < 300) {
+    await db.query(OUTBOX_DELIVERED, [id, status]);
+    return true;
+  }
+
+  const delay = BACKOFF_SECONDS[Math.min(attempts - 1, BACKOFF_SECONDS.length - 1)];
+  await db.query(OUTBOX_FAILED, [id, status || null, String(detail).slice(0, 300), attempts >= MAX_ATTEMPTS, delay]);
+  console.warn(`webhook ${eventType} not delivered (attempt ${attempts}/${MAX_ATTEMPTS}): ${status || detail}`.slice(0, 300));
+  return false;
+}
+
+/** One drain at a time per warm function: the retry path must not recurse into itself. */
+let draining = false;
+
+/**
+ * Retry what is due. Every send also retries up to DRAIN_LIMIT older deliveries, so an endpoint
+ * that was down recovers on the next piece of news instead of needing a scheduler.
+ * @param {{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}} db
+ * @param {{url:string, secret:string, endpoint:URL}} config
+ * @param {typeof fetch} fetchImpl
+ */
+async function drainDue(db, config, fetchImpl) {
+  if (draining) return;
+  draining = true;
+  try {
+    const due = await db.query(OUTBOX_DUE, [DRAIN_LIMIT]);
+    for (const row of Array.isArray(due) ? due : []) {
+      if (!row) continue;
+      let payload = row.payload;
+      if (typeof payload === "string") {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          continue;
+        }
+      }
+      await attemptDelivery(db, config, String(row.event_id), String(row.event_type), payload, fetchImpl);
+    }
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.warn(`webhook retries skipped: ${detail.slice(0, 200)}`);
+  } finally {
+    draining = false;
+  }
+}
+
+/**
  * Queue one event for delivery. Never throws: the caller's request has already succeeded.
  *
- * @param {string} eventType one of WEBHOOK_EVENTS — endpoints subscribe by these names
- * @param {Record<string, unknown>} payload the JSON body the endpoint receives
+ * @param {string} eventType one of WEBHOOK_EVENTS — the receiver routes on it
+ * @param {Record<string, unknown>} payload the `data` half of the JSON body
  * @param {Record<string,string|undefined>} [env]
- * @param {{svix?:any, idempotencyKey?:string}} [deps] `svix` replaces the SDK client (tests)
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, fetch?:typeof fetch, idempotencyKey?:string}} [deps]
+ *   `db` and `fetch` replace the real ones (tests); `idempotencyKey` names the event
  * @returns {Promise<{sent:boolean, id?:string, reason?:string}>}
  */
 export async function sendWebhook(eventType, payload, env = process.env, deps = {}) {
-  const config = svixConfig(env);
-  if (!deps.svix && !config.apiKey) return { sent: false, reason: "webhooks_not_configured" };
+  const config = webhookConfig(env);
+  if (!config.url || !config.secret) return { sent: false, reason: "webhooks_not_configured" };
+  const endpoint = endpointOf(config.url);
+  if (!endpoint) return { sent: false, reason: "insecure_endpoint" };
+  const target = { ...config, endpoint };
+  const db = deps.db || (env.DATABASE_URL ? neonClient(env.DATABASE_URL) : null);
+  if (!db) return { sent: false, reason: "webhooks_not_configured" };
+  const fetchImpl = deps.fetch || fetch;
 
-  const client = deps.svix || svixClient(config);
+  const id = deps.idempotencyKey || eventId(eventType, JSON.stringify(payload));
 
   try {
-    const appId = await resolveAppId(client, config);
-    if (!appId) return { sent: false, reason: "app_unavailable" };
-    const message = await client.message.create(
-      appId,
-      { eventType, payload },
-      deps.idempotencyKey ? { idempotencyKey: deps.idempotencyKey } : undefined,
-    );
-    return { sent: true, id: message && message.id ? String(message.id) : "" };
+    const queued = await db.query(OUTBOX_QUEUE, [id, eventType, JSON.stringify(payload)]);
+    if (Array.isArray(queued) && queued.length === 0) {
+      // The key is already known. Delivered means there is nothing to do; a failed one has been
+      // given up on; a pending one is retried only once its backoff has elapsed.
+      const [row] = await db.query(OUTBOX_READ, [id]);
+      if (!row) return { sent: false, id, reason: "already_queued" };
+      if (String(row.status) === "delivered") return { sent: false, id, reason: "already_delivered" };
+      if (String(row.status) === "failed") return { sent: false, id, reason: "gave_up" };
+      const due = row.next_attempt_at == null || new Date(row.next_attempt_at).getTime() <= Date.now();
+      if (!due) return { sent: false, id, reason: "retry_scheduled" };
+    }
+
+    const sent = await attemptDelivery(db, target, id, eventType, payload, fetchImpl);
+    await drainDue(db, target, fetchImpl);
+    return sent ? { sent: true, id } : { sent: false, id, reason: "delivery_failed" };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     console.warn(`webhook ${eventType} not queued: ${detail.slice(0, 200)}`);
-    return { sent: false, reason: "delivery_failed" };
+    return { sent: false, id, reason: "outbox_failed" };
   }
 }
 

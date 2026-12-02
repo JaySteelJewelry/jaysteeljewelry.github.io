@@ -1,7 +1,7 @@
 {
   "name": "jaysteeljewelry",
   "private": true,
-  "description": "JAY STEEL JEWELRY site: static pages at the repo root, plus a Node API for the shop and Svix-signed outbound webhooks.",
+  "description": "JAY STEEL JEWELRY site: static pages at the repo root, plus a Node API for the shop and signed outbound webhooks.",
   "engines": {
     "node": ">=22"
   },
@@ -19,8 +19,5 @@
     "season:ics": "node scripts/season-ics.mjs",
     "seed": "node db/seed.mjs",
     "seed:print": "node db/seed.mjs --print"
-  },
-  "dependencies": {
-    "svix": "2.11.1"
   }
 }

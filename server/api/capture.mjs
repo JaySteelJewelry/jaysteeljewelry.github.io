@@ -13,8 +13,8 @@
  *
  * A paid order queues an `order.paid` webhook (server/settlement.mjs), keyed on our own reference. A
  * retry of a capture that already went through queues it again under the same key: if the first
- * attempt could not reach Svix the event is recovered, and if it could, Svix collapses the duplicate,
- * so fulfilment still hears about money once.
+ * attempt never reached the endpoint it is retried, and if it did the key stops it being announced
+ * twice, so fulfilment still hears about money once.
  */
 import { capturePayPalOrder, isPayPalConfigured, paypalConfig } from "../paypal.mjs";
 import { neonClient } from "../db.mjs";
@@ -24,7 +24,7 @@ import { announcePaid, markAmountMismatch, markCaptureStatus, settlePaid } from 
 /**
  * @param {Request} req
  * @param {Record<string,string|undefined>} [env]
- * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{capture:(id:string)=>Promise<{status:string,amountCents:number}>}, svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{capture:(id:string)=>Promise<{status:string,amountCents:number}>}, outbound?:Function}} [deps]
  */
 export async function handleCapture(req, env = process.env, deps = {}) {
   if (req.method !== "POST") return methodNotAllowed(req.method, ["POST"]);
@@ -50,7 +50,7 @@ export async function handleCapture(req, env = process.env, deps = {}) {
   if (String(order.status) === "paid") {
     // Retried capture: nothing to charge, but a good moment to recover a paid event whose first
     // queue attempt failed. The idempotency key keeps that from announcing the money twice.
-    await announcePaid(order, String(order.capture_status || "COMPLETED"), env, deps);
+    await announcePaid(order, String(order.capture_status || "COMPLETED"), env, { ...deps, db });
     return json({ ok: true, already: true });
   }
   if (String(order.capture_status || "").toUpperCase() === "PENDING") {

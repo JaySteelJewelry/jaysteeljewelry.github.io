@@ -42,6 +42,28 @@ create table if not exists order_items (
 create index if not exists orders_status_created_idx on orders (status, created_at desc);
 create index if not exists order_items_sku_idx on order_items (sku);
 
+-- The outbound webhook outbox (server/webhooks.mjs). One row per event: `event_id` is the event's own
+-- key, so a retried request or a redelivered PayPal event cannot announce the same news twice. The
+-- row is the queue (status, attempts, next attempt) and afterwards the delivery log — what was sent,
+-- when, and what the endpoint answered. Rows are small and are not pruned automatically.
+create table if not exists webhook_deliveries (
+  event_id        text        primary key,
+  event_type      text        not null,
+  payload         jsonb       not null,
+  status          text        not null default 'pending'
+                              check (status in ('pending','delivered','failed')),
+  attempts        integer     not null default 0 check (attempts >= 0),
+  next_attempt_at timestamptz not null default now(),
+  last_status     integer,
+  last_error      text,
+  created_at      timestamptz not null default now(),
+  delivered_at    timestamptz
+);
+
+-- The retry scan: pending rows whose wait has elapsed.
+create index if not exists webhook_deliveries_due_idx
+    on webhook_deliveries (next_attempt_at) where status = 'pending';
+
 -- The market-date list behind the home page signup. One row per address, stored lowercased, with the
 -- page it came from. Nothing is mailed automatically; this is consent to be contacted, nothing more.
 create table if not exists subscribers (

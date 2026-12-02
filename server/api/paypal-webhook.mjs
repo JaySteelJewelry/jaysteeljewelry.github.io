@@ -58,7 +58,7 @@ function refundedCents(resource) {
 /**
  * @param {Request} req
  * @param {Record<string,string|undefined>} [env]
- * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{verify:(headers:Headers,event:unknown)=>Promise<boolean>}, svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, paypal?:{verify:(headers:Headers,event:unknown)=>Promise<boolean>}, outbound?:Function}} [deps]
  */
 export async function handlePayPalWebhook(req, env = process.env, deps = {}) {
   if (req.method !== "POST") return methodNotAllowed(req.method, ["POST"]);

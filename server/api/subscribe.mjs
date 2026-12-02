@@ -28,7 +28,7 @@ export function cleanEmail(value) {
 /**
  * @param {Request} req
  * @param {Record<string,string|undefined>} [env]
- * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, svix?:any}} [deps]
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, outbound?:Function}} [deps]
  */
 export async function handleSubscribe(req, env = process.env, deps = {}) {
   if (req.method !== "POST") return methodNotAllowed(req.method, ["POST"]);
@@ -50,7 +50,8 @@ export async function handleSubscribe(req, env = process.env, deps = {}) {
   }
 
   if (inserted && inserted.length) {
-    await sendWebhook(
+    const send = typeof deps.outbound === "function" ? deps.outbound : sendWebhook;
+    await send(
       WEBHOOK_EVENTS.subscriberCreated,
       { email, source, subscribedAt: new Date().toISOString() },
       env,
