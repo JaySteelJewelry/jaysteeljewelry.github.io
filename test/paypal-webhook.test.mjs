@@ -339,6 +339,34 @@ test("a partial refund leaves the order paid instead of voiding it", async () =>
   assert.equal(svix.sent.length, 0);
 });
 
+test("a refund PayPal has not completed leaves the order paid", async () => {
+  const svix = fakeSvix();
+  const db = refundDb({ ...ORDER, status: "paid" });
+
+  for (const status of ["PENDING", "FAILED", "CANCELLED"]) {
+    const res = await handlePayPalWebhook(post(takenBackEvent("PAYMENT.CAPTURE.REFUNDED", { status })), ENV, {
+      db,
+      paypal: verifier,
+      svix,
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, reconciled: "refund_not_completed" }, `a ${status} refund`);
+    assert.equal(db.state.status, "paid", `a ${status} refund has not given the money back, so the sale stands`);
+  }
+
+  assert.equal(db.calls.filter((c) => /update orders/.test(c.text)).length, 0, "nothing is written for a refund that has not completed");
+  assert.equal(svix.sent.length, 0);
+
+  // A reversal reports the capture itself, and that money has gone back.
+  const reversed = await handlePayPalWebhook(
+    post(takenBackEvent("PAYMENT.CAPTURE.REVERSED", { status: "REVERSED" })),
+    ENV,
+    { db, paypal: verifier, svix },
+  );
+  assert.deepEqual(await reversed.json(), { ok: true, refunded: true });
+  assert.equal(db.state.status, "refunded");
+});
+
 test("refunds that add up to the whole total void the order on the last one", async () => {
   const svix = fakeSvix();
   const db = refundDb({ ...ORDER, status: "paid" });

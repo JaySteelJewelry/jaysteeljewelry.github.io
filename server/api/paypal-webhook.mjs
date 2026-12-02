@@ -35,6 +35,8 @@ const MAX_EVENT_BYTES = 64 * 1024;
 const REFUSED = "PAYMENT.CAPTURE.DENIED";
 /** The two ways captured money goes back: a refund we issued, or a reversal PayPal performed. */
 const TAKEN_BACK = new Set(["PAYMENT.CAPTURE.REFUNDED", "PAYMENT.CAPTURE.REVERSED"]);
+/** A refund's money is back only once PayPal says `COMPLETED`; a reversal reports the capture as `REVERSED`. */
+const REFUND_DONE = new Set(["COMPLETED", "REVERSED"]);
 
 /**
  * How much of the capture has gone back to the buyer, in cents. PayPal's running refunded total wins
@@ -116,6 +118,10 @@ export async function handlePayPalWebhook(req, env = process.env, deps = {}) {
   }
 
   if (TAKEN_BACK.has(event.event_type)) {
+    // A refund PayPal still calls PENDING (or FAILED, CANCELLED) is money that has not gone back yet,
+    // so it does not void the sale: flipping on it would write off a piece the buyer is still paying for.
+    const refundStatus = String(resource.status || "").toUpperCase();
+    if (!REFUND_DONE.has(refundStatus)) return json({ ok: true, reconciled: "refund_not_completed" });
     // Only a refund that gives the whole total back voids the sale: the schema has no partial state,
     // and a buyer who got $30 of $90 back still bought the piece. An amount we cannot read is not
     // proof of full coverage either, so that one is left for a human too.
