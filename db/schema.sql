@@ -45,7 +45,10 @@ create index if not exists order_items_sku_idx on order_items (sku);
 -- The outbound webhook outbox (server/webhooks.mjs). One row per event: `event_id` is the event's own
 -- key, so a retried request or a redelivered PayPal event cannot announce the same news twice. The
 -- row is the queue (status, attempts, next attempt) and afterwards the delivery log — what was sent,
--- when, and what the endpoint answered. Rows are small and are not pruned automatically.
+-- when, and what the endpoint answered. The scheduled retry pump deletes delivered and failed rows
+-- older than RETENTION_DAYS (`server/webhooks.mjs`) on every run that has a database, even while
+-- webhooks are switched off, so the log stays bounded; pending rows are the queue and are never
+-- trimmed.
 create table if not exists webhook_deliveries (
   event_id        text        primary key,
   event_type      text        not null,

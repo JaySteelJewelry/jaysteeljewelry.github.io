@@ -130,6 +130,11 @@ row is marked `failed` and given up on. Only the request that actually moves the
 decrements stock, and both happen in one statement, so a stock write that fails rolls the paid mark back
 and leaves the order for a retry rather than paid and never taken off the shelf.
 
+That run also trims the log: delivered and failed rows older than `RETENTION_DAYS` (30) are deleted, so
+`webhook_deliveries` cannot grow without bound, while pending rows — the queue — are never touched. The
+trim needs a database, not a receiver, so it runs on every scheduled run even with `WEBHOOK_URL` and
+`WEBHOOK_SECRET` unset: switching delivery off pauses sending without freezing the log.
+
 Point `WEBHOOK_URL` at any https receiver (http is allowed only for localhost) and give it the same
 `WEBHOOK_SECRET`. Verify `webhook-signature` with that secret — `new Webhook(secret).verify(payload,
 headers)` from any Standard Webhooks library works unchanged, or ten lines of HMAC — never by trusting
@@ -208,7 +213,7 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 
 ```bash
 npm start          # http://localhost:8787 — the site and /api/* on one origin
-npm test           # node --test test/*.test.mjs (130 tests, no network)
+npm test           # node --test test/*.test.mjs (133 tests, no network)
 npm run check:freshness   # feed, /season.ics and the home page's latest post still current? (warn 14 days, fail 30)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
 ```

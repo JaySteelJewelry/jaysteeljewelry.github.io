@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleWebhookRetry } from "../server/api/webhook-retry.mjs";
-import { retryDueWebhooks } from "../server/webhooks.mjs";
+import { RETENTION_DAYS, retryDueWebhooks } from "../server/webhooks.mjs";
 
 const SECRET = `whsec_${Buffer.from("0123456789abcdef0123456789abcdef").toString("base64")}`;
 const ENV = {
@@ -13,8 +13,8 @@ const ENV = {
 };
 
 /**
- * An in-memory `webhook_deliveries`: the rows the pump reads and the four statements it can run.
- * Any other statement is a bug in this test, not a silent pass.
+ * An in-memory `webhook_deliveries`: the rows the pump reads and the statements it can run. Any other
+ * statement is a bug in this test, not a silent pass.
  */
 function outbox(rows = []) {
   const table = new Map(
@@ -25,6 +25,19 @@ function outbox(rows = []) {
   );
   const db = {
     query: async (text, params = []) => {
+      if (/delete from webhook_deliveries/.test(text)) {
+        const cutoff = Date.now() - Number(params[0]) * 86_400_000;
+        const gone = [];
+        for (const [id, row] of table) {
+          if (row.status === "pending") continue;
+          const dated = row.delivered_at || row.next_attempt_at;
+          if (new Date(dated).getTime() < cutoff) {
+            gone.push({ event_id: id });
+            table.delete(id);
+          }
+        }
+        return gone;
+      }
       if (/where status = 'pending' and next_attempt_at <= now\(\)/.test(text)) {
         return [...table.values()]
           .filter((row) => row.status === "pending" && new Date(row.next_attempt_at).getTime() <= Date.now())
@@ -41,6 +54,7 @@ function outbox(rows = []) {
         const row = table.get(params[0]);
         if (!row) return [];
         row.status = "delivered";
+        row.delivered_at = new Date();
         row.last_status = params[1];
         return [{ event_id: row.event_id }];
       }
@@ -81,6 +95,17 @@ const paidRow = (overrides = {}) => ({
   ...overrides,
 });
 
+/** A log with two rows past retention, one recent delivery, and one due queue row. */
+function agedLog() {
+  const old = new Date(Date.now() - (RETENTION_DAYS + 1) * 86_400_000);
+  return outbox([
+    paidRow({ event_id: "delivered-old", status: "delivered", delivered_at: old }),
+    paidRow({ event_id: "failed-old", status: "failed", next_attempt_at: old }),
+    paidRow({ event_id: "delivered-recent", status: "delivered", delivered_at: new Date() }),
+    paidRow({ event_id: "queued", next_attempt_at: new Date(Date.now() - 60_000) }),
+  ]);
+}
+
 test("the pump retries a due delivery with no new event to carry it", async () => {
   const { db, table } = outbox([paidRow()]);
   const { fetch, calls } = receiver();
@@ -118,8 +143,57 @@ test("a failing endpoint pushes the retry out instead of spinning on the same ro
   assert.ok(new Date(row.next_attempt_at).getTime() > Date.now(), "the next attempt is in the future");
 });
 
+test("the pump trims the delivery log and never the queue", async () => {
+  const { db, table } = agedLog();
+  const { fetch, calls } = receiver();
+
+  const result = await retryDueWebhooks(ENV, { db, fetch });
+
+  assert.deepEqual(result, { ok: true, retried: 1, delivered: 1 });
+  assert.equal(calls.length, 1, "only the due row was sent");
+  assert.deepEqual([...table.keys()].sort(), ["delivered-recent", "queued"], "old finished rows are gone, the queue is not");
+  assert.equal(table.get("queued").status, "delivered", "the due row survived the trim because it was still pending, then went out");
+});
+
+test("a trim that cannot run is a warning, not a failed retry run", async () => {
+  const { db } = outbox([paidRow()]);
+  const { fetch } = receiver();
+  const failingTrim = {
+    query: async (text, params) => {
+      if (/delete from webhook_deliveries/.test(text)) throw new Error("permission denied for table webhook_deliveries");
+      return db.query(text, params);
+    },
+  };
+
+  const result = await retryDueWebhooks(ENV, { db: failingTrim, fetch });
+
+  assert.deepEqual(result, { ok: true, retried: 1, delivered: 1 }, "the delivery went out; only the trim failed");
+});
+
+test("webhooks switched off still trims the log, so the table cannot grow while paused", async () => {
+  const { db, table } = agedLog();
+  const { fetch, calls } = receiver();
+
+  // The shop stopped delivering, not documenting: no WEBHOOK_URL or WEBHOOK_SECRET, only a database.
+  const result = await retryDueWebhooks({ DATABASE_URL: ENV.DATABASE_URL }, { db, fetch });
+
+  assert.deepEqual(result, { ok: false, reason: "webhooks_not_configured" });
+  assert.equal(calls.length, 0, "nothing is POSTed while delivery is off");
+  assert.deepEqual(
+    [...table.keys()].sort(),
+    ["delivered-recent", "queued"],
+    "the old log still ages out, and the untouchable queue is still there",
+  );
+  assert.equal(table.get("queued").status, "pending", "a paused shop's queue waits for delivery to come back");
+});
+
 test("the pump does nothing while webhooks are not configured", async () => {
   assert.deepEqual(await retryDueWebhooks({}, {}), { ok: false, reason: "webhooks_not_configured" });
+  // A connection string that cannot be parsed is answered, not thrown: the scheduler gets a result.
+  assert.deepEqual(
+    await retryDueWebhooks({ DATABASE_URL: "not-a-postgres-url" }, {}),
+    { ok: false, reason: "webhooks_not_configured" },
+  );
   assert.deepEqual(
     await retryDueWebhooks({ ...ENV, WEBHOOK_URL: "http://hooks.test/jaysteel" }, {}),
     { ok: false, reason: "insecure_endpoint" },

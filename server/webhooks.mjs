@@ -6,7 +6,9 @@
  * event survives an endpoint that is down: each row keeps its attempt count, the time of the next
  * try, and what the endpoint answered. A later event retries whatever is due, and the scheduled
  * pump (`retryDueWebhooks`, behind `/api/webhook-retry`) retries it on a timer, so a quiet shop
- * recovers too. After MAX_ATTEMPTS the row is marked `failed` and given up on.
+ * recovers too. After MAX_ATTEMPTS the row is marked `failed` and given up on, and the pump deletes
+ * delivered and failed rows older than RETENTION_DAYS — whether or not a WEBHOOK_URL is set, since
+ * the trim is about the table, not the endpoint — so the log stays a log and not a leak.
  *
  * An event is identified by its own key — a signup's address hash, an order's reference — and that
  * key is the table's primary key, so a retried request, or a PayPal event delivered twice, cannot
@@ -37,6 +39,8 @@ export const WEBHOOK_EVENTS = Object.freeze({
 /** Attempts before a delivery is given up on, and the wait before each retry (seconds). */
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_SECONDS = [30, 120, 600, 3600, 21600];
+/** How long a finished delivery stays as the log before the pump deletes it. */
+export const RETENTION_DAYS = 30;
 /** A slow endpoint must not hold a buyer's request open. */
 const DELIVERY_TIMEOUT_MS = 5000;
 /** Due deliveries retried by one send, so the drain costs a bounded amount of time. */
@@ -81,6 +85,17 @@ select event_id, event_type, payload
  where status = 'pending' and next_attempt_at <= now()
  order by next_attempt_at
  limit $1`;
+
+/**
+ * Keep the log bounded: finished rows older than the retention window are deleted. Pending rows are
+ * the queue and are never touched. A failed row is dated by its last attempt — `next_attempt_at` is
+ * that attempt plus its backoff — so it is kept at least as long as a delivered one.
+ */
+export const OUTBOX_PRUNE = `
+delete from webhook_deliveries
+ where status <> 'pending'
+   and coalesce(delivered_at, next_attempt_at) < now() - ($1::int * interval '1 day')
+returning event_id`;
 
 /**
  * @param {Record<string,string|undefined>} [env]
@@ -254,8 +269,45 @@ async function drainDue(db, config, fetchImpl) {
 }
 
 /**
+ * Retire the log. Best-effort on purpose: the deliveries in this run already went out, so a trim that
+ * cannot run is a warning in the log, never a failed retry run.
+ * @param {{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}} db
+ */
+async function trim(db) {
+  try {
+    const removed = await db.query(OUTBOX_PRUNE, [RETENTION_DAYS]);
+    const count = Array.isArray(removed) ? removed.length : 0;
+    if (count) console.log(`webhook log: trimmed ${count} row${count === 1 ? "" : "s"} older than ${RETENTION_DAYS} days`);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.warn(`webhook log trim skipped: ${detail.slice(0, 200)}`);
+  }
+}
+
+/**
+ * The outbox's connection, when there is one to be had. A `DATABASE_URL` that cannot be parsed is
+ * reported and treated as no database: the pump answers a scheduler, it does not throw at one.
+ * @param {Record<string,string|undefined>} env
+ * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}}} [deps]
+ */
+function outboxOf(env, deps = {}) {
+  if (deps.db) return deps.db;
+  if (!env.DATABASE_URL) return null;
+  try {
+    return neonClient(env.DATABASE_URL);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.warn(`webhook outbox unavailable: ${detail.slice(0, 200)}`);
+    return null;
+  }
+}
+
+/**
  * The retry pump a scheduler calls. Relying on the next event to retry means a failed `order.paid`
  * can sit for days in a quiet shop, so this drains the due rows on a timer instead.
+ *
+ * The trim is not part of delivering: it belongs to the table, so it runs once, up front, on every
+ * run that has a database. Switching delivery off therefore pauses sending without freezing the log.
  *
  * @param {Record<string,string|undefined>} [env]
  * @param {{db?:{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}, fetch?:typeof fetch}} [deps]
@@ -263,10 +315,14 @@ async function drainDue(db, config, fetchImpl) {
  */
 export async function retryDueWebhooks(env = process.env, deps = {}) {
   const config = webhookConfig(env);
-  if (!config.url || !config.secret) return { ok: false, reason: "webhooks_not_configured" };
   const endpoint = endpointOf(config.url);
+  const db = outboxOf(env, deps);
+
+  // Before the delivery decision, so neither a switched-off receiver nor a bad or busy run skips it.
+  if (db) await trim(db);
+
+  if (!config.url || !config.secret) return { ok: false, reason: "webhooks_not_configured" };
   if (!endpoint) return { ok: false, reason: "insecure_endpoint" };
-  const db = deps.db || (env.DATABASE_URL ? neonClient(env.DATABASE_URL) : null);
   if (!db) return { ok: false, reason: "webhooks_not_configured" };
   // A send is already draining in this function: this run has nothing to add and must not wait.
   if (draining) return { ok: true, skipped: "in_progress", retried: 0, delivered: 0 };
