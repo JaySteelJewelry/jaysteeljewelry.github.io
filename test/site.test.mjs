@@ -46,7 +46,8 @@ test('next market: same public rule, venue + city only', () => {
   assert.equal(home.place(ev[0]), 'Riverside Artist Square · Jacksonville, FL');
   assert.equal(home.displayName(ev[0].name), 'Riverside Fall Market');
   assert.equal(home.hours(ev[0]), '11 AM – 3 PM');
-  assert.doesNotMatch(home.buildICS(ev[0]), /725|32204/);
+  // Word boundaries, because DTSTAMP is the run's clock: 03:22:04 puts "32204" inside the stamp.
+  assert.doesNotMatch(home.buildICS(ev[0]), /\b725\b|\b32204\b/);
 });
 
 test('latest post: caption never shows a store link; data file shape', () => {

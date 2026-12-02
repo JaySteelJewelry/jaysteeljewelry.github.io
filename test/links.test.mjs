@@ -68,13 +68,14 @@ test('cards show venue + city, never a street address; internal notes stripped f
 
 test('add-to-calendar .ics is valid and address-free', () => {
   const [unf, park] = cal.pickEvents(FIX, NOW, ALL);
+  // Word boundaries, because DTSTAMP is the run's clock: 03:22:24 puts "32224" inside the stamp.
   const ics = cal.buildICS(park);
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/); assert.match(ics, /END:VCALENDAR\r\n$/);
   assert.match(ics, /DTSTART;TZID=America\/New_York:20261107T100000/);
   assert.match(ics, /DTEND;TZID=America\/New_York:20261107T160000/);
   assert.match(ics, /SUMMARY:JAY STEEL JEWELRY at Park Street Market/);
-  assert.doesNotMatch(ics, /2761|Park St,/);
-  assert.doesNotMatch(cal.buildICS(unf), /1 UNF Dr|32224|Kathy/);
+  assert.doesNotMatch(ics, /\b2761\b|Park St,/);
+  assert.doesNotMatch(cal.buildICS(unf), /1 UNF Dr|\b32224\b|Kathy/);
   const allDay = cal.buildICS({ id: 'a', name: 'A', status: 'booked', date: '2026-11-03', venue: 'V', address: 'Jacksonville, FL' });
   assert.match(allDay, /DTSTART;VALUE=DATE:20261103\r\nDTEND;VALUE=DATE:20261104/);
   assert.match(cal.googleURL(park), /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE/);

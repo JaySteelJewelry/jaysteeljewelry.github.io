@@ -6,9 +6,10 @@
  * event survives an endpoint that is down: each row keeps its attempt count, the time of the next
  * try, and what the endpoint answered. A later event retries whatever is due, and the scheduled
  * pump (`retryDueWebhooks`, behind `/api/webhook-retry`) retries it on a timer, so a quiet shop
- * recovers too. After MAX_ATTEMPTS the row is marked `failed` and given up on, and the pump deletes
- * delivered and failed rows older than RETENTION_DAYS — whether or not a WEBHOOK_URL is set, since
- * the trim is about the table, not the endpoint — so the log stays a log and not a leak.
+ * recovers too. After MAX_ATTEMPTS the row is marked `failed` and given up on, and the pump keeps the
+ * log bounded: delivered and failed rows older than RETENTION_DAYS go, and only the newest
+ * RETENTION_ROWS finished rows stay — whether or not a WEBHOOK_URL is set, since the trim is about the
+ * table, not the endpoint. So the log stays a log and not a leak, and a busy shop cannot outgrow it.
  *
  * An event is identified by its own key — a signup's address hash, an order's reference — and that
  * key is the table's primary key, so a retried request, or a PayPal event delivered twice, cannot
@@ -41,6 +42,8 @@ export const MAX_ATTEMPTS = 5;
 const BACKOFF_SECONDS = [30, 120, 600, 3600, 21600];
 /** How long a finished delivery stays as the log before the pump deletes it. */
 export const RETENTION_DAYS = 30;
+/** How many finished rows the log keeps, newest first — the age window is not a bound on a busy shop. */
+export const RETENTION_ROWS = 1000;
 /** A slow endpoint must not hold a buyer's request open. */
 const DELIVERY_TIMEOUT_MS = 5000;
 /** Due deliveries retried by one send, so the drain costs a bounded amount of time. */
@@ -87,14 +90,32 @@ select event_id, event_type, payload
  limit $1`;
 
 /**
- * Keep the log bounded: finished rows older than the retention window are deleted. Pending rows are
- * the queue and are never touched. A failed row is dated by its last attempt — `next_attempt_at` is
- * that attempt plus its backoff — so it is kept at least as long as a delivered one.
+ * Keep the log bounded by age: finished rows older than the retention window are deleted. Pending rows
+ * are the queue and are never touched. A failed row is dated by its last attempt — `next_attempt_at`
+ * is that attempt plus its backoff — so it is kept at least as long as a delivered one.
  */
 export const OUTBOX_PRUNE = `
 delete from webhook_deliveries
  where status <> 'pending'
    and coalesce(delivered_at, next_attempt_at) < now() - ($1::int * interval '1 day')
+returning event_id`;
+
+/**
+ * Cap the log by count as well: everything but the newest RETENTION_ROWS finished rows goes, since
+ * thirty days is no bound on a shop sending thousands of events. A failed row is dated by its last
+ * attempt plus its backoff (up to six hours), so a failure outranks deliveries made around it. Pending
+ * rows are the queue: neither statement touches them, and the cap does not count them.
+ */
+export const OUTBOX_CAP = `
+delete from webhook_deliveries
+ where status <> 'pending'
+   and event_id in (
+     select event_id
+       from webhook_deliveries
+      where status <> 'pending'
+      order by coalesce(delivered_at, next_attempt_at) desc, event_id desc
+     offset $1::int
+   )
 returning event_id`;
 
 /**
@@ -268,16 +289,22 @@ async function drainDue(db, config, fetchImpl) {
   }
 }
 
+/** One line per kind of trim, so a log that lost rows says which rule took them. */
+function logTrim(removed, why) {
+  const count = Array.isArray(removed) ? removed.length : 0;
+  if (count) console.log(`webhook log: trimmed ${count} row${count === 1 ? "" : "s"} ${why}`);
+}
+
 /**
- * Retire the log. Best-effort on purpose: the deliveries in this run already went out, so a trim that
- * cannot run is a warning in the log, never a failed retry run.
+ * Retire the log: the age window first, then the count cap. Best-effort on purpose: the deliveries in
+ * this run already went out, so a trim that cannot run is a warning in the log, never a failed retry
+ * run.
  * @param {{query:(text:string,params?:unknown[])=>Promise<Record<string,unknown>[]>}} db
  */
 async function trim(db) {
   try {
-    const removed = await db.query(OUTBOX_PRUNE, [RETENTION_DAYS]);
-    const count = Array.isArray(removed) ? removed.length : 0;
-    if (count) console.log(`webhook log: trimmed ${count} row${count === 1 ? "" : "s"} older than ${RETENTION_DAYS} days`);
+    logTrim(await db.query(OUTBOX_PRUNE, [RETENTION_DAYS]), `older than ${RETENTION_DAYS} days`);
+    logTrim(await db.query(OUTBOX_CAP, [RETENTION_ROWS]), `past the ${RETENTION_ROWS}-row cap`);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     console.warn(`webhook log trim skipped: ${detail.slice(0, 200)}`);

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleWebhookRetry } from "../server/api/webhook-retry.mjs";
-import { RETENTION_DAYS, retryDueWebhooks } from "../server/webhooks.mjs";
+import { RETENTION_DAYS, RETENTION_ROWS, retryDueWebhooks } from "../server/webhooks.mjs";
 
 const SECRET = `whsec_${Buffer.from("0123456789abcdef0123456789abcdef").toString("base64")}`;
 const ENV = {
@@ -25,6 +25,19 @@ function outbox(rows = []) {
   );
   const db = {
     query: async (text, params = []) => {
+      if (/offset \$1/.test(text)) { // the count cap: skip the newest $1 finished rows, delete the rest
+        const keep = Number(params[0]);
+        const dated = (row) => new Date(row.delivered_at || row.next_attempt_at).getTime();
+        const finished = [...table.entries()]
+          .filter(([, row]) => row.status !== "pending")
+          .sort((a, b) => dated(b[1]) - dated(a[1]) || (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+        const gone = [];
+        for (const [id] of finished.slice(keep)) {
+          gone.push({ event_id: id });
+          table.delete(id);
+        }
+        return gone;
+      }
       if (/delete from webhook_deliveries/.test(text)) {
         const cutoff = Date.now() - Number(params[0]) * 86_400_000;
         const gone = [];
@@ -168,6 +181,29 @@ test("a trim that cannot run is a warning, not a failed retry run", async () => 
   const result = await retryDueWebhooks(ENV, { db: failingTrim, fetch });
 
   assert.deepEqual(result, { ok: true, retried: 1, delivered: 1 }, "the delivery went out; only the trim failed");
+});
+
+test("the log is capped by count, so a busy shop cannot outgrow a fixed window", async () => {
+  const id = (i) => `log-${String(i).padStart(4, "0")}`;
+  const newest = Date.now();
+  const finished = Array.from({ length: RETENTION_ROWS + 5 }, (_, i) =>
+    paidRow({ event_id: id(i), status: "delivered", delivered_at: new Date(newest - i * 60_000) }),
+  );
+  const { db, table } = outbox([
+    ...finished,
+    paidRow({ event_id: "queued", next_attempt_at: new Date(Date.now() + 3_600_000) }),
+  ]);
+  const { fetch, calls } = receiver();
+
+  const result = await retryDueWebhooks(ENV, { db, fetch });
+
+  assert.deepEqual(result, { ok: true, retried: 0, delivered: 0 }, "nothing is due");
+  assert.equal(calls.length, 0);
+  assert.equal(table.size, RETENTION_ROWS + 1, "the newest RETENTION_ROWS finished rows, plus the queue");
+  assert.ok(table.has(id(0)), "the newest delivery is kept");
+  assert.ok(table.has(id(RETENTION_ROWS - 1)), "the cap's last kept row is kept");
+  assert.ok(!table.has(id(RETENTION_ROWS)), "the next row past the cap is gone");
+  assert.equal(table.get("queued").status, "pending", "a pending row is neither counted nor trimmed");
 });
 
 test("webhooks switched off still trims the log, so the table cannot grow while paused", async () => {
