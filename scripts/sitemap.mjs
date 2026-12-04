@@ -125,7 +125,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const dates = lastmods(data);
   const summary = dates.map((d) => `${d.path} ${d.lastmod || "no date"}`).join(", ");
   for (const d of dates) {
-    if (!d.missing.length) continue;
+    // Another source still dates the page (a missing latest post is a valid state), so there is no gap.
+    if (d.lastmod || !d.missing.length) continue;
     const why = d.missing
       .map((s) => (s === "feed" ? "data/events.json has no `updated`" : "data/latest_post.json has no post date"))
       .join(", ");
