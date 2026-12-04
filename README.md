@@ -33,7 +33,7 @@ Jacksonville, FL. Live: https://jaysteeljewelry.github.io — one home: Next mar
 
 ## Stack and hosting
 
-**Language: plain HTML + CSS + JavaScript (ESM) on Node 22+, no build step.** React was considered and rejected: three static pages plus a handful of serverless routes do not need a component tree, and a bundler would put a build between a one-line copy change and the live site. It has no dependencies at all: outbound webhooks are signed with `node:crypto` in `server/webhooks.mjs`, so a checkout that runs the API has nothing to install and the static pages still need no build.
+**Language: plain HTML + CSS + JavaScript (ESM) on Node 22+, no build step.** React was considered and rejected: three static pages plus a handful of serverless routes do not need a component tree, and a bundler would put a build between a one-line copy change and the live site. It has no runtime dependencies at all: outbound webhooks are signed with `node:crypto` in `server/webhooks.mjs`, so a checkout that runs the API has nothing to install and the static pages still need no build. The one dev-only package is PGlite, and only for `npm run check:outbox`: `npm ci` installs it, and nothing it installs ships or runs in the API.
 
 **Hosting: Vercel, Hobby plan.** This repo is a personal, non-commercial project, so Vercel's free Hobby tier applies in full: the static site, Node functions at `/api/*`, real HTTP headers, preview deployments and instant rollback, all deployed from GitHub on push.
 
@@ -144,7 +144,10 @@ setup.
 
 `test/webhooks.test.mjs` covers the wiring with a fake table and a fake receiver — no network involved,
 and the signature is checked with an independent HMAC. `test/webhook-retry.test.mjs` covers the pump
-and the bearer check on its route.
+and the bearer check on its route. Both outboxes are fakes, so neither can see SQL that Postgres would
+reject: `scripts/verify-outbox-sql.mjs` (`npm run check:outbox`, a `test.yml` step) applies
+`db/schema.sql` to a real Postgres in WebAssembly and runs the same statements — queue, claim, backoff
+ladder, age prune, count cap — with their parameters, so a drifted statement fails the build.
 
 ### PayPal talks back — the inbound capture webhook
 
@@ -190,7 +193,7 @@ Every workflow is pinned to commit SHAs, and `test/security.test.mjs` fails the 
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `test.yml` | every push to `main`, every PR | `node --test test/*.test.mjs` + `npm run check:events`, `check:assets` and `check:sitemap`. GitHub Pages publishes `main` directly, so this is the gate. |
+| `test.yml` | every push to `main`, every PR | `node --test test/*.test.mjs` + `npm run check:events`, `check:assets`, `check:sitemap` and `check:outbox` (the outbox SQL against Postgres in WebAssembly). GitHub Pages publishes `main` directly, so this is the gate. |
 | `feed-sync.yml` | daily, and on demand | `npm run sync:events`: pull the season feed, validate it, project it, rewrite `season.ics` and `sitemap.xml`, commit only when clean. |
 | `freshness.yml` | every push to `main`, daily, and on demand | `npm run check:freshness`: is what the site shows still current? Warns once the feed or `season.ics` reaches 14 days without an update and fails at 30, fails when the calendar disagrees with the feed (different stop count, or an older `DTSTAMP`), fails when the season has run out of dates, and ages the home page's latest post on the same thresholds. Runs half an hour after the feed sync. |
 | `smoke.yml` | every push to `main`, daily, and on demand | `node scripts/smoke.mjs`: asks the live origin, not the repo — every page 200, the feed parses with `city` and no `address`, `season.ics` is a calendar with stops and no street, every `?v=` asset the home page asks for exists, a missing path is a 404, the live home page is on the published commit's asset version, and the live `season.ics` lists exactly the stops the live feed does, links each one to `/links/` and carries a reminder for each. Triggered by the push itself (not by GitHub's internal Pages workflow name) and retries for ~2 min while Pages publishes. It also ages the live feed and calendar and warns (annotated on the run) when either is older than two weeks. |
@@ -215,12 +218,14 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 ```bash
 npm start          # http://localhost:8787 — the site and /api/* on one origin
 npm test           # node --test test/*.test.mjs (134 tests, no network)
+npm ci && npm run check:outbox   # the webhook outbox's SQL against Postgres (PGlite)
 npm run check:freshness   # feed, /season.ics and the home page's latest post still current? (warn 14 days, fail 30)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
 ```
 
-There is nothing to install: the API has no dependencies. The static pages still need no build, and
-with no `WEBHOOK_URL`/`WEBHOOK_SECRET` the webhooks stay silent.
+There is nothing to install to run the site or the API: the API has no dependencies. The static pages
+still need no build, and with no `WEBHOOK_URL`/`WEBHOOK_SECRET` the webhooks stay silent. `npm ci` is
+only for `check:outbox`.
 
 ## Security & data handling
 

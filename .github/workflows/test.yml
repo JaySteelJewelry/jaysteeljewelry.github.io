@@ -22,6 +22,12 @@ jobs:
           node-version: "22"
       - name: Tests (site, links, shop API, circuit, feed rules, webhooks)
         run: node --test test/*.test.mjs
+      # The unit tests' outbox is a fake table; this runs the same statements through real Postgres.
+      # One dev-only package (PGlite, Postgres compiled to WebAssembly) — nothing it installs ships.
+      - name: Install the SQL check's one dev-only dependency
+        run: npm ci
+      - name: Webhook outbox SQL against real Postgres
+        run: npm run check:outbox
       - name: Every ?v= matches its asset
         run: npm run check:assets
       - name: Sitemap dates match the shipped data
