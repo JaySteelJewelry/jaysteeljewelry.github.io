@@ -263,16 +263,67 @@ test("a season inside the warn window is quiet", () => {
   assert.equal(r.facts.upcoming, 1);
 });
 
-test("an old feed warns first, then fails", () => {
+test("an old feed is a warning, and a feed that lags upstream is the failure", () => {
   const ics = icsBuilt("20261109T120000Z");
   const warn = assess({ feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-11-25" }); // 16 days
   assert.equal(warn.ok, true, "two weeks plus is a warning, not a red build");
   assert.match(warn.warnings.join(" "), /events\.json was last updated 16 days ago/);
 
-  const fail = assess({ feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-12-10" }); // 31 days
-  assert.equal(fail.ok, false);
-  assert.match(fail.errors.join(" "), /shipping old dates/);
-  assert.match(fail.errors.join(" "), /calendar that never refreshes/);
+  // A month is still only a warning: the site cannot be fresher than the feed it mirrors.
+  const month = assess({ feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-12-10" }); // 31 days
+  assert.equal(month.ok, true, "an old date on its own never fails the run");
+  assert.match(month.warnings.join(" "), /was last updated 31 days ago/);
+  assert.match(month.warnings.join(" "), /season\.ics was built 31 days ago/);
+
+  // Upstream has nothing newer, so the site is as current as its source and says so.
+  const same = assess({
+    feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-12-10",
+    source: { state: "same", day: "2026-11-09" },
+  });
+  assert.equal(same.ok, true);
+  assert.match(same.warnings.join(" "), /upstream has not changed since 2026-11-09/);
+
+  // Upstream moved on and the sync never landed: that is the site's problem, and it fails.
+  const behind = assess({
+    feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-12-10",
+    source: { state: "behind", day: "2026-12-08" },
+  });
+  assert.equal(behind.ok, false);
+  assert.match(behind.errors.join(" "), /upstream has moved to 2026-12-08/);
+  assert.match(behind.errors.join(" "), /run npm run sync:events/);
+});
+
+test("a lag a few days old is not news, and a source that cannot be read is not a failure", () => {
+  const quiet = assess({
+    feed: freshFeed(), ics: icsBuilt("20261109T120000Z"), approved: { ids: [] }, today: "2026-11-14",
+    source: { state: "behind", day: "2026-11-12" },
+  }); // 5 days
+  assert.equal(quiet.ok, true);
+  assert.deepEqual(quiet.warnings, [], "inside the warn window a lag is not worth a note");
+
+  const unread = assess({
+    feed: freshFeed(), ics: icsBuilt("20261109T120000Z"), approved: { ids: [] }, today: "2026-12-10",
+    source: { state: "unknown", day: "", detail: "raw.githubusercontent.com -> HTTP 503" },
+  }); // 31 days
+  assert.equal(unread.ok, true, "a network read that failed is not the site's fault");
+  assert.match(unread.warnings.join(" "), /upstream could not be read/);
+});
+
+test("the shipped feed is compared to upstream by date and by content", async () => {
+  const { compareSource } = await import("../scripts/freshness.mjs");
+  const { project } = await import("../scripts/feed-projection.mjs");
+  const upstream = { updated: "2026-11-09", timezone: "America/New_York", events: [good()] };
+  const shipped = project(upstream);
+
+  assert.equal(compareSource(shipped, upstream).state, "same", "the projected copy is what the sync would write");
+  assert.equal(compareSource(shipped, { ...upstream, updated: "2026-11-12" }).state, "behind");
+  assert.equal(compareSource(shipped, { ...upstream, updated: "2026-11-01" }).state, "ahead", "a hand edit is not a sync failure");
+
+  const changed = compareSource(shipped, { ...upstream, events: [good({ date: "2026-12-20" })] });
+  assert.equal(changed.state, "behind", "a changed row is caught even without a new stamp");
+  assert.match(changed.detail, /different events/);
+
+  assert.equal(compareSource(shipped, { ...upstream, updated: "" }).state, "unknown");
 });
 
 test("a season.ics that stopped refreshing is an error, not a warning", () => {

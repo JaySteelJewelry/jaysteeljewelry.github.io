@@ -6,11 +6,15 @@
    same old feed, and the smoke test is happy because the site is up. This is the check that notices.
 
    Three ways the season can go stale:
-     1. the vendored feed stopped moving (the daily sync is paused, or upstream stopped changing it),
+     1. the vendored feed stopped moving — the daily sync is paused, or upstream stopped changing it,
      2. /season.ics stopped being rebuilt (so it lags the feed it is supposed to be generated from),
      3. the feed is fresh but has run out of dates, so every stop is in the past.
 
-   Two weeks of silence is a warning; a month is a failure. Both are overridable
+   The site cannot be fresher than the feed it mirrors, so an old date on its own is never a failure.
+   Once the age is worth explaining, the check reads upstream and compares: if the shipped feed is
+   what upstream has, the run stays green and says the source has not moved; if the shipped feed
+   lags upstream, the season sync has stopped landing and the run fails. Two weeks is when the check
+   starts talking, a month is when a lag behind upstream becomes a failure — and both are overridable
    (FRESH_WARN_DAYS / FRESH_FAIL_DAYS) so a quiet stretch is a decision, not a mystery.
    The same thresholds drive the warnings in scripts/smoke.mjs, so the local run, the daily workflow
    and the post-deploy check cannot disagree about what "old" means.
@@ -25,6 +29,7 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { sourceURL } from "./feed-projection.mjs";
 
 const R = new URL("../", import.meta.url);
 const core = createRequire(import.meta.url)("../assets/events-core.js");
@@ -44,6 +49,45 @@ function ymd(value) {
 /** The day the feed says it was updated — the only honest "as of" a feed has. */
 export function feedAsOf(feed) {
   return ymd(feed && feed.updated);
+}
+
+/** The row a visitor sees: enough to tell whether the vendored copy is still the same season, without
+    caring about the internal fields (notes, fees, contacts) upstream keeps for itself. A raw row
+    carries an address and a published one a city; cityOf reads either. */
+function feedShape(payload) {
+  const list = Array.isArray(payload) ? payload : (payload && payload.events) || [];
+  return list
+    .map((e) =>
+      [
+        e && e.id,
+        e && e.name,
+        e && e.date,
+        (e && e.endDate) || "",
+        (e && e.start) || "",
+        (e && e.end) || "",
+        (e && e.status) || "",
+        (e && e.paid) === true ? "paid" : "",
+        (e && e.venue) || "",
+        core.cityOf(e || {}),
+      ].join("~"),
+    )
+    .sort()
+    .join("|");
+}
+
+/** Does the shipped feed mirror upstream? Pure, so the two payloads can be handed in by a test.
+    "behind" means the daily sync still has something to publish; "same"/"ahead" mean it does not. */
+export function compareSource(local, upstream) {
+  const theirs = feedAsOf(upstream);
+  if (!theirs) return { state: "unknown", day: "", detail: "upstream has no `updated` date" };
+  const ours = feedAsOf(local);
+  if (theirs > ours) return { state: "behind", day: theirs, detail: "" };
+  if (theirs < ours) return { state: "ahead", day: theirs, detail: "" };
+  // A row can change without the stamp moving: the sync's job is the content, so compare that too.
+  if (feedShape(local) !== feedShape(upstream)) {
+    return { state: "behind", day: theirs, detail: "same updated date, different events" };
+  }
+  return { state: "same", day: theirs, detail: "" };
 }
 
 /** The day /season.ics was built: the newest DTSTAMP in the file (all VEVENTs share it). */
@@ -100,28 +144,45 @@ export function assess(opts) {
   const icsDay = seasonAsOf(o.ics);
   const age = (day) => ageDays(day, today);
 
-  // 1. Is the feed itself moving?
+  // 1. Is the feed itself moving — and is what ships what upstream actually has?
+  const feedAge = age(feedDay);
+  const src = o.source || null;
+  const behind = !!(src && src.state === "behind");
+  const mirrored = !!(src && (src.state === "same" || src.state === "ahead"));
   if (!feedDay) {
     errors.push("data/events.json has no `updated` date, so there is no way to tell how old it is.");
-  } else if (age(feedDay) >= failDays) {
-    errors.push(
-      `data/events.json was last updated ${age(feedDay)} days ago (${feedDay}): the site is shipping old dates.`,
-    );
-  } else if (age(feedDay) >= warnDays) {
+  } else if (behind && feedAge >= warnDays) {
+    // The vendored copy is behind the feed it mirrors, so the daily sync has stopped landing. That is
+    // the site's problem whatever the age — but it only earns red once it has been stuck a while.
+    const why = src.detail
+      ? `the site ships data/events.json updated ${feedDay} but upstream differs (${src.detail})`
+      : `the site ships data/events.json updated ${feedDay} but upstream has moved to ${src.day}`;
+    (feedAge >= failDays ? errors : warnings).push(`${why} — run npm run sync:events.`);
+  } else if (feedAge >= failDays) {
+    // Old, but the site cannot be fresher than its source: say it loudly, do not fail the run.
     warnings.push(
-      `data/events.json was last updated ${age(feedDay)} days ago (${feedDay}) — the daily sync has not changed it in over ${warnDays} days.`,
+      mirrored
+        ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) — upstream has not changed since ${src.day}, so the site cannot be fresher than the feed it mirrors.`
+        : src
+          ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) and upstream could not be read, so the sync may be behind${src.detail ? ` (${src.detail})` : ""}.`
+          : `data/events.json was last updated ${feedAge} days ago (${feedDay}) — nothing has compared it to upstream, so it may be frozen.`,
+    );
+  } else if (feedAge >= warnDays) {
+    warnings.push(
+      mirrored
+        ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) — upstream has not changed since, so there is nothing for the sync to pick up.`
+        : `data/events.json was last updated ${feedAge} days ago (${feedDay}) — the daily sync has not changed it in over ${warnDays} days.`,
     );
   }
 
-  // 2. Is the subscription being rebuilt? A calendar frozen at an old date is the part a visitor keeps.
+  // 2. Is the subscription being rebuilt? It is built from the feed, so its own age is the feed's age
+  //    seen one file over — a calendar that lags its feed is the error, below.
   if (!icsDay) {
     errors.push("season.ics has no DTSTAMP, so there is no way to tell when it was built.");
-  } else if (age(icsDay) >= failDays) {
-    errors.push(
-      `season.ics was built ${age(icsDay)} days ago (${icsDay}): subscribers are following a calendar that never refreshes.`,
-    );
   } else if (age(icsDay) >= warnDays) {
-    warnings.push(`season.ics was built ${age(icsDay)} days ago (${icsDay}) — check that the daily sync still runs.`);
+    warnings.push(
+      `season.ics was built ${age(icsDay)} days ago (${icsDay}) — subscribers keep seeing the same season until the feed moves.`,
+    );
   }
 
   // 3. Does the calendar match the feed it is generated from?
@@ -177,7 +238,9 @@ export function assess(opts) {
       warnDays,
       failDays,
       feed: feedDay,
-      feedAge: age(feedDay),
+      feedAge,
+      source: src ? src.state : "unchecked",
+      upstream: src ? src.day : "",
       season: icsDay,
       seasonAge: age(icsDay),
       stops: haveStops,
@@ -189,6 +252,19 @@ export function assess(opts) {
       showsPost,
     },
   };
+}
+
+/* What upstream has right now. This is the only way to tell "the site is old" from "the source is old",
+   and it is never fatal: if it cannot be read the age is still reported, just unattributed. */
+async function readSource(local) {
+  const url = sourceURL();
+  try {
+    const res = await fetch(url, { headers: { "cache-control": "no-cache" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return compareSource(local, await res.json());
+  } catch (err) {
+    return { state: "unknown", day: "", detail: `${url.replace(/^https?:\/\//, "")} -> ${err.message}` };
+  }
 }
 
 function annotate(level, message) {
@@ -231,12 +307,19 @@ async function main() {
     }
   }
 
-  const report = assess({ feed, ics, approved, post });
+  const feedDay = feedAsOf(feed);
+  const feedAge = ageDays(feedDay, todayET());
+  // Comparing costs a network read, so it only happens once the age is worth explaining.
+  const source = Number.isFinite(feedAge) && feedAge >= WARN_DAYS ? await readSource(feed) : null;
+
+  const report = assess({ feed, ics, approved, post, source });
   const f = report.facts;
   const ageText = (n) => (Number.isFinite(n) ? `${n} day${n === 1 ? "" : "s"} old` : "age unknown");
 
   console.log(`season freshness — ${f.today}`);
   console.log(`  feed      ${f.feed || "no date"} (${ageText(f.feedAge)})`);
+  const upstreamText = f.source === "unchecked" ? "not compared" : f.upstream ? `${f.upstream} (${f.source})` : "unreachable";
+  console.log(`  upstream  ${upstreamText}`);
   console.log(`  calendar  ${f.season || "no date"} (${ageText(f.seasonAge)}) — ${f.stops} stop(s), ${f.upcoming} ahead`);
   console.log(`  post      ${f.post ? `${f.post} (${ageText(f.postAge)})` : "none on the page"}`);
   for (const w of report.warnings) {
@@ -247,7 +330,13 @@ async function main() {
     console.log(`  ✖ ${e}`);
     annotate("error", e);
   }
-  if (report.ok) console.log(`  OK — nothing the site shows is older than ${f.failDays} days.`);
+  if (report.ok) {
+    console.log(
+      report.warnings.length
+        ? `  OK — nothing broken; ${report.warnings.length} warning(s) above. An old date only fails the run when the feed lags upstream.`
+        : "  OK — nothing the site shows is stale.",
+    );
+  }
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = [
@@ -257,6 +346,7 @@ async function main() {
       "| --- | --- |",
       `| today | ${f.today} |`,
       `| feed updated | ${f.feed || "—"} (${ageText(f.feedAge)}) |`,
+      `| upstream feed | ${f.upstream ? `${f.upstream} (${f.source})` : f.source === "unchecked" ? "not compared" : "unreachable"} |`,
       `| season.ics built | ${f.season || "—"} (${ageText(f.seasonAge)}) |`,
       `| latest post | ${f.post || "—"} (${f.showsPost ? ageText(f.postAge) : "none"}) |`,
       `| stops in calendar / in feed | ${f.stops} / ${f.feedStops} |`,

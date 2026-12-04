@@ -24,6 +24,15 @@ export const PUBLIC_FIELDS = [
 /* Feed-level provenance, nothing personal. */
 export const META_FIELDS = ["updated", "timezone"];
 
+/* Where a fresh copy of the feed lives. The sync and check:freshness read this one value, so the file
+   the site ships and the file it is compared against can never turn out to be two different feeds. */
+export const DEFAULT_SOURCE =
+  "https://raw.githubusercontent.com/JaySteelJewelry/jaysteel-market-logistics-app/main/data/events.json";
+
+export function sourceURL() {
+  return process.env.EVENTS_SOURCE || DEFAULT_SOURCE;
+}
+
 export function project(payload) {
   const list = Array.isArray(payload) ? payload : (payload && payload.events) || [];
   const events = list.map((e) => {

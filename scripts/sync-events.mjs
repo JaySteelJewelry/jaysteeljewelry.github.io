@@ -5,14 +5,12 @@
    and only then writes — one bad entry upstream never lands, and internal rows never ship. */
 import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { project } from "./feed-projection.mjs";
+import { project, sourceURL } from "./feed-projection.mjs";
 import { seasonICS, readApproved } from "./season-ics.mjs";
 import { writeSitemap } from "./sitemap.mjs";
 
 const core = createRequire(import.meta.url)("../assets/events-core.js");
-const UPSTREAM =
-  process.env.EVENTS_SOURCE ||
-  "https://raw.githubusercontent.com/JaySteelJewelry/jaysteel-market-logistics-app/main/data/events.json";
+const UPSTREAM = sourceURL();
 const OUT = new URL("../data/events.json", import.meta.url);
 const ICS = new URL("../season.ics", import.meta.url);
 
