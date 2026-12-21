@@ -125,7 +125,12 @@ test("the feed lives in this repo and every page reads it first", () => {
   // Self-hosted on purpose: the site no longer depends on another repo's raw GitHub URL to know its season.
   const vendored = JSON.parse(rd("data/events.json"));
   assert.deepEqual(problemsFor(vendored), [], "the committed feed must be clean");
-  assert.ok(core.pickEvents(core.usableEvents(vendored)).length >= 1, "and must show something");
+  // Pinned to a day inside the season: by the wall clock the last public stop can already be past,
+  // and that is the runway check's business, not this one's.
+  assert.ok(
+    core.pickEvents(core.usableEvents(vendored), { date: "2026-12-05", time: "12:00" }).length >= 1,
+    "and must show something while the season is live",
+  );
 
   for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["circuit", "circuit/app.js"]]) {
     const src = rd(file);
@@ -248,6 +253,9 @@ const freshFeed = (over = {}) => ({
   events: [good()], // Riverside, 2026-12-13, booked + paid -> public
   ...over,
 });
+// Two public stops far enough apart that the runway check stays quiet: Dec 13 and Jan 16.
+const twoStops = (over = {}) =>
+  freshFeed({ events: [good(), good({ id: "riverside-2027-01-16", date: "2027-01-16" })], ...over });
 const icsBuilt = (stamp, stops = 1) =>
   [
     "BEGIN:VCALENDAR",
@@ -256,11 +264,46 @@ const icsBuilt = (stamp, stops = 1) =>
   ].join("\r\n") + "\r\n";
 
 test("a season inside the warn window is quiet", () => {
-  const r = assess({ feed: freshFeed(), ics: icsBuilt("20261109T120000Z"), approved: { ids: [] }, today: "2026-11-18" });
+  const r = assess({ feed: twoStops(), ics: icsBuilt("20261109T120000Z", 2), approved: { ids: [] }, today: "2026-11-18" });
   assert.equal(r.ok, true);
   assert.deepEqual(r.warnings, []);
   assert.deepEqual(r.errors, []);
-  assert.equal(r.facts.upcoming, 1);
+  assert.equal(r.facts.upcoming, 2);
+  assert.equal(r.facts.seasonEnd, "2027-01-16");
+});
+
+test("a season that is running out warns while the dates are still ahead", () => {
+  // The real shape on Dec 5, 2026: the only public stop ahead is Dec 13.
+  const ics = icsBuilt("20261109T120000Z");
+  const one = assess({ feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-12-05" });
+  assert.equal(one.ok, true, "a short season is a warning, not a broken site");
+  assert.match(one.warnings.join(" "), /season runs out in 8 days: only one public stop is ahead/);
+  assert.match(one.warnings.join(" "), /riverside-2026-12-13|Riverside Fall Market on 2026-12-13/);
+  assert.equal(one.facts.seasonEnd, "2026-12-13");
+  assert.equal(one.facts.runway, 8);
+
+  // One stop left is a short runway even when it is weeks away.
+  const far = assess({ feed: freshFeed(), ics, approved: { ids: [] }, today: "2026-11-18" });
+  assert.match(far.warnings.join(" "), /season runs out in 25 days: only one public stop is ahead/);
+  assert.doesNotMatch(far.warnings.join(" "), /events\.json was last updated/, "the feed itself is still fresh");
+
+  // Several stops, but the last one is inside the warn window: the calendar is about to empty.
+  const short = freshFeed({ events: [good({ id: "a" }), good({ id: "b", date: "2026-12-20" })] });
+  const edge = assess({ feed: short, ics: icsBuilt("20261109T120000Z", 2), approved: { ids: [] }, today: "2026-12-10" });
+  assert.equal(edge.ok, true);
+  assert.match(edge.warnings.join(" "), /season runs out in 10 days: the last of 2 public stops is ahead/);
+
+  // Two stops with the last one past the window is not news.
+  const fine = assess({ feed: twoStops(), ics: icsBuilt("20261109T120000Z", 2), approved: { ids: [] }, today: "2026-11-18" });
+  assert.deepEqual(fine.warnings, []);
+});
+
+test("the shipped season warns that it runs out on Dec 13", () => {
+  const feed = JSON.parse(rd("data/events.json"));
+  const r = assess({ feed, ics: rd("season.ics"), approved: JSON.parse(rd("data/approved_events.json")), today: "2026-12-05" });
+  assert.equal(r.ok, true);
+  assert.match(r.warnings.join(" "), /season runs out in 8 days: only one public stop is ahead/);
+  assert.equal(r.facts.seasonEnd, "2026-12-13");
 });
 
 test("an old feed is a warning, and a feed that lags upstream is the failure", () => {
@@ -295,7 +338,7 @@ test("an old feed is a warning, and a feed that lags upstream is the failure", (
 
 test("a lag a few days old is not news, and a source that cannot be read is not a failure", () => {
   const quiet = assess({
-    feed: freshFeed(), ics: icsBuilt("20261109T120000Z"), approved: { ids: [] }, today: "2026-11-14",
+    feed: twoStops(), ics: icsBuilt("20261109T120000Z", 2), approved: { ids: [] }, today: "2026-11-14",
     source: { state: "behind", day: "2026-11-12" },
   }); // 5 days
   assert.equal(quiet.ok, true);
@@ -382,8 +425,8 @@ test("the season subscription points at the page and reminds subscribers the eve
 
 test("a latest post that stopped updating shows up, on the feed's own thresholds", () => {
   const pair = (today) => ({
-    feed: freshFeed({ updated: today, events: [good({ date: "2027-06-13" })] }),
-    ics: icsBuilt(today.replace(/-/g, "") + "T120000Z"),
+    feed: freshFeed({ updated: today, events: [good({ date: "2027-06-13" }), good({ id: "riverside-2027-07-11", date: "2027-07-11" })] }),
+    ics: icsBuilt(today.replace(/-/g, "") + "T120000Z", 2),
     approved: { ids: [] },
   });
   const post = { updated_at: "2026-11-12T05:06:46Z", latest: { date: "2026-11-11T18:09:04Z", caption: "…" } };

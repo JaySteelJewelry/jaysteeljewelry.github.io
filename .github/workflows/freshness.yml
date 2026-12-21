@@ -5,8 +5,10 @@ name: Season freshness
 #
 # The site cannot be fresher than the feed it mirrors, so an old date alone is a warning. Once the age
 # reaches two weeks the check also reads the upstream feed: a shipped copy that lags upstream means the
-# sync stopped landing, and that is what fails. Runs half an hour after feed-sync.yml, so a sync that
-# silently stopped committing is caught the same morning.
+# sync stopped landing, and that is what fails. It also warns before the season runs out — only one
+# public stop ahead, or the last one inside the 14-day window — so new dates are published while the
+# pages still have something to show, instead of a month after the last stop passed. Runs half an hour
+# after feed-sync.yml, so a sync that silently stopped committing is caught the same morning.
 on:
   push:
     branches: [main]
@@ -27,5 +29,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
-      - name: Is the season (and the latest post) still current, and is the feed what upstream has?
+      - name: Is the season still current — dates ahead, feed matching upstream, latest post fresh?
         run: npm run check:freshness

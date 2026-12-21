@@ -5,10 +5,13 @@
    `check:events` says the rows are well-formed, /season.ics is byte-identical to a fresh build of the
    same old feed, and the smoke test is happy because the site is up. This is the check that notices.
 
-   Three ways the season can go stale:
+   Three ways the season can go stale, and one way it runs out:
      1. the vendored feed stopped moving — the daily sync is paused, or upstream stopped changing it,
      2. /season.ics stopped being rebuilt (so it lags the feed it is supposed to be generated from),
-     3. the feed is fresh but has run out of dates, so every stop is in the past.
+     3. the feed is fresh but has run out of dates, so every stop is in the past,
+     4. the feed is current but nearly out of dates — the pages are about to have nothing to show, and
+        waiting until the last stop is a month past is too late to be useful. That one only warns: when
+        only one public stop is ahead, or the last one falls inside the warn window.
 
    The site cannot be fresher than the feed it mirrors, so an old date on its own is never a failure.
    Once the age is worth explaining, the check reads upstream and compares: if the shipped feed is
@@ -121,11 +124,16 @@ export function ageDays(stamp, today) {
   return stamp ? core.daysBetween(stamp, today) : NaN;
 }
 
+/** The day a stop ends: a multi-day stop ends on endDate, a one-day stop on its date. */
+function endDay(e) {
+  return core.isDate(e.endDate) && e.endDate > e.date ? e.endDate : e.date;
+}
+
 /** The last day the season reaches, across every usable row (a multi-day stop ends on endDate). */
 export function lastStopDate(feed) {
   let last = "";
   core.usableEvents(feed).forEach((e) => {
-    const end = core.isDate(e.endDate) && e.endDate > e.date ? e.endDate : e.date;
+    const end = endDay(e);
     if (e.date && end > last) last = end;
   });
   return last;
@@ -199,17 +207,39 @@ export function assess(opts) {
     );
   }
 
-  // 4. Are there still dates ahead? A freshly-written feed full of last month's markets reads as new.
-  // The clock follows `today`, so a pinned date in a test judges the season on that day, not on the wall.
+  // 4. Are there still dates ahead — and enough of them? A freshly-written feed full of last month's
+  // markets reads as new. A short season breaks nothing either, but once the last stop passes the pages
+  // have nothing to show, so say it while dates are still ahead: one stop left, or the last public stop
+  // inside the warn window. The clock follows `today`, so a pinned date in a test judges the season on
+  // that day, not on the wall.
   const clock = o.now || { date: today, time: "23:59" };
-  const ahead = core.pickEvents(o.feed, clock, o.approved).length;
-  const last = lastStopDate(o.feed);
+  const upcoming = core.pickEvents(o.feed, clock, o.approved);
+  const ahead = upcoming.length;
+  // "The last public stop" must mean one the site actually shows, not the last row in the feed: the
+  // feed keeps unapproved and unpaid dates months past the final public one.
+  const publicStops = core.pickEvents(o.feed, null, o.approved, { includePast: true });
+  const last = publicStops.length ? endDay(publicStops[publicStops.length - 1]) : "";
+  let seasonEnd = "";
+  let runway = NaN;
   if (!ahead) {
     const past = last ? core.daysBetween(last, today) : NaN;
     if (past >= failDays) {
       errors.push(`the last public stop was ${last}, ${past} days ago — there is no season left to show.`);
     } else {
       warnings.push(`no public stops are ahead of today${last ? ` (the last one was ${last})` : ""}.`);
+    }
+  } else {
+    const final = upcoming[ahead - 1];
+    seasonEnd = endDay(final);
+    runway = core.daysBetween(today, seasonEnd);
+    if (ahead === 1 || runway <= warnDays) {
+      const when = runway <= 0 ? "today" : `in ${runway} day${runway === 1 ? "" : "s"}`;
+      const where = `${final.name} on ${final.date}`;
+      warnings.push(
+        ahead === 1
+          ? `the season runs out ${when}: only one public stop is ahead (${where}). After it the pages have nothing to show until new dates are published.`
+          : `the season runs out ${when}: the last of ${ahead} public stops is ahead (${where}). Publish new dates before then.`,
+      );
     }
   }
 
@@ -247,6 +277,8 @@ export function assess(opts) {
       feedStops: wantStops,
       upcoming: ahead,
       lastStop: last,
+      seasonEnd,
+      runway,
       post: postDay,
       postAge: age(postDay),
       showsPost,
@@ -320,7 +352,9 @@ async function main() {
   console.log(`  feed      ${f.feed || "no date"} (${ageText(f.feedAge)})`);
   const upstreamText = f.source === "unchecked" ? "not compared" : f.upstream ? `${f.upstream} (${f.source})` : "unreachable";
   console.log(`  upstream  ${upstreamText}`);
-  console.log(`  calendar  ${f.season || "no date"} (${ageText(f.seasonAge)}) — ${f.stops} stop(s), ${f.upcoming} ahead`);
+  console.log(
+    `  calendar  ${f.season || "no date"} (${ageText(f.seasonAge)}) — ${f.stops} stop(s), ${f.upcoming} ahead${f.seasonEnd ? `, last on ${f.seasonEnd}` : ""}`,
+  );
   console.log(`  post      ${f.post ? `${f.post} (${ageText(f.postAge)})` : "none on the page"}`);
   for (const w of report.warnings) {
     console.log(`  ⚠ ${w}`);
@@ -351,6 +385,7 @@ async function main() {
       `| latest post | ${f.post || "—"} (${f.showsPost ? ageText(f.postAge) : "none"}) |`,
       `| stops in calendar / in feed | ${f.stops} / ${f.feedStops} |`,
       `| stops ahead | ${f.upcoming} |`,
+      `| public season ends | ${f.seasonEnd ? `${f.seasonEnd} (${f.runway} day${f.runway === 1 ? "" : "s"} left)` : "—"} |`,
     ];
     if (report.errors.length) lines.push("", "**Problems**", ...report.errors.map((e) => `- ${e}`));
     if (report.warnings.length) lines.push("", "Warnings", ...report.warnings.map((w) => `- ${w}`));
