@@ -1,9 +1,7 @@
-/* JAY STEEL JEWELRY — home page: "Next market" + "Latest post" (Nov 23 2026).
-   The market rules (which events are public, venue + city only, never a street address) live once in
-   /assets/events-core.js and are shared with /links/ — this file only adds what the home card needs.
-   Latest post: /data/latest_post.json, written by Tab's latest-post updater (newest across Facebook,
-   Instagram, X, TikTok and Tab's own published posts). No post -> "Follow @JaySteelJewelry".
-   All fetches are network-first (no-store); DOM is built with textContent only. */
+/* JAY STEEL JEWELRY — home page: the market panel and the latest post.
+   Market rules (approval gate, exclusions, venue + city only, validation) live once in /assets/events-core.js.
+   Latest post: /data/latest_post.json, written by Tab's latest-post updater. No post -> follow on Instagram.
+   All fetches are network-first (no-store); every node is built with textContent, never innerHTML. */
 (function (root) {
   "use strict";
   var core = (typeof module !== "undefined" && module.exports) ? require("./events-core.js") : root.JSJEvents;
@@ -16,8 +14,8 @@
   var APPROVED = ["/data/approved_events.json", "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json"];
   var LATEST = ["/data/latest_post.json", "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/latest_post.json"];
   var IG = "https://www.instagram.com/jaysteeljewelry/";
-  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var PF = { facebook: "Facebook", instagram: "Instagram", x: "X", tiktok: "TikTok" };
 
   /* A caption is typed by hand on Facebook or Instagram, so it can carry the venue's street address
@@ -32,23 +30,28 @@
       .replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/[ \t]+$/gm, "");
   }
 
-  /* Captions: no street address, no shop line or "all our links" line, no bare URLs, no trailing hashtags. */
+  /* Captions: no street address, no off-site store line or "all our links" line, no bare URLs, no trailing hashtags. */
   function cleanCaption(c) {
     return String(c || "").split(/\r?\n/).filter(function (l) { return !/sq[u]are\.|sq[u]areup/i.test(l) && !/^\s*(shop online|all our links|shop \+ find us)\s*:/i.test(l); })
       .map(function (l) { return stripStreet(l).replace(/https?:\/\/\S+/g, "").replace(/\s+$/, ""); })
-      // A line that was nothing but the address ("📍 175 Fountains Way") is dropped, not left as a pin.
       .filter(function (l) { return /[a-z0-9]/i.test(l) || !l.trim(); }).join("\n")
       .replace(/(\s*#\w+)+\s*$/, "").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  /* Calendar file for the "Add to calendar" button: the shared builder, so this card, /links/ and the
-     Circuit app cannot drift (same venue + city only, same Eastern timezone block). */
+  /* Calendar file for the "Add to calendar" button: the shared builder, so this card, /markets/, /links/
+     and the Circuit app cannot drift (same venue + city only, same Eastern timezone block). */
   function buildICS(e) { return core.buildICS(e, "https://jaysteeljewelry.github.io/"); }
   function relDate(iso) {
     var t = Date.parse(iso); if (!t) return "";
     var days = Math.floor((Date.now() - t) / 864e5);
     if (days < 1) return "Today"; if (days < 2) return "Yesterday"; if (days < 7) return days + " days ago";
     var d = new Date(t); return MON[d.getMonth()] + " " + d.getDate() + (d.getFullYear() !== new Date().getFullYear() ? ", " + d.getFullYear() : "");
+  }
+  function countdownText(today, e) {
+    var days = core.daysBetween(today, e.date);
+    if (days <= 0) return "Today";
+    if (days === 1) return "Tomorrow";
+    return "In " + days + " days";
   }
 
   var api = {
@@ -58,7 +61,14 @@
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  function svg(path) { var s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.innerHTML = path; return s; }
+  function svg(d) {
+    var ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", d); s.appendChild(p); return s;
+  }
+  var CAL = "M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 12v5M9.5 14.5h5";
+  var CAM = "M4 8h3l1.5-2h7L17 8h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z";
+  var ARROW = "M5 12h14M13 6l6 6-6 6";
+
   /* Search engines read the stop from this data block. It is built from the same event the card shows,
      so it cannot advertise a stop, a venue or an address the page withholds. */
   function addSchema(e) {
@@ -74,62 +84,114 @@
       .catch(function () { clearTimeout(tm); return getJSON(urls, i + 1); });
   }
 
-  function renderMarket(box, list) {
-    box.textContent = ""; box.setAttribute("aria-busy", "false");
+  function shortLabel(iso) {
+    var d = new Date(iso + "T12:00:00Z");
+    return MON[d.getUTCMonth()] + " " + d.getUTCDate();
+  }
+
+  function renderRecap(past) {
+    var list = el("ol", "recap"); list.setAttribute("aria-label", "Recent public stops");
+    past.slice(0, 3).forEach(function (e) {
+      var li = el("li", "recap__item");
+      li.appendChild(el("span", "recap__date", shortLabel(e.date)));
+      var body = el("div");
+      body.appendChild(el("p", "recap__name", core.displayName(e.name)));
+      var pl = core.place(e);
+      body.appendChild(el("p", "recap__meta", pl || core.hours(e)));
+      li.appendChild(body); list.appendChild(li);
+    });
+    return list;
+  }
+
+  function renderOffseason(box, past) {
+    box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "offseason";
+    box.appendChild(el("p", "eyebrow", "Season update"));
+    var year = past.length ? past[0].date.slice(0, 4) : "";
+    if (!past.length) {
+      box.appendChild(el("h3", "offseason__title", "New dates are coming soon."));
+      box.appendChild(el("p", "offseason__copy", "We're confirming the next markets and pop-ups now. Join the list and we'll tell you where we'll be next."));
+      var only = el("div", "offseason__actions");
+      var join = el("a", "btn btn--gold"); join.href = "#list"; join.textContent = "Get dates by email";
+      only.appendChild(join); box.appendChild(only);
+      return;
+    }
+    box.appendChild(el("h3", "offseason__title", "The " + year + " season has wrapped."));
+    box.appendChild(el("p", "offseason__copy", past.length + " public stops are in the books, across Jacksonville and beyond. New dates are being confirmed now — join the list and we'll tell you where we'll be next."));
+    var acts = el("div", "offseason__actions");
+    var a = el("a", "btn btn--gold"); a.href = "#list"; a.textContent = "Get dates by email";
+    var b = el("a", "btn btn--line"); b.href = "/markets/#archive"; b.textContent = "See the " + year + " season";
+    acts.appendChild(a); acts.appendChild(b); box.appendChild(acts);
+    box.appendChild(renderRecap(past));
+  }
+
+  function renderMarket(box, list, past) {
     var e = list[0];
-    if (!e) { box.appendChild(el("p", "nm__state", "New dates are coming soon.")); return; }
+    if (!e) { renderOffseason(box, past || []); return; }
+    box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "card nm";
     var d = new Date(e.date + "T12:00:00Z"), today = core.nowET().date;
     var date = el("div", "nm__date"); date.setAttribute("aria-hidden", "true");
     date.appendChild(el("span", "nm__dow", DOW[d.getUTCDay()])); date.appendChild(el("span", "nm__day", String(d.getUTCDate()))); date.appendChild(el("span", "nm__mon", MON[d.getUTCMonth()]));
-    var body = el("div", "nm__body");
-    if (e.date === today) body.appendChild(el("span", "nm__soon", "Today"));
+    var body = el("div", "nm__body"), top = el("div", "nm__top");
+    if (e.date === today) top.appendChild(el("span", "nm__soon", "Today"));
+    top.appendChild(el("span", "nm__count", countdownText(today, e) + " · " + core.dateRange(e)));
+    body.appendChild(top);
     body.appendChild(el("h3", "nm__name", core.displayName(e.name)));
     var pl = core.place(e); if (pl) body.appendChild(el("p", "nm__meta", pl));
-    body.appendChild(el("p", "nm__when", core.dateRange(e) + " · " + core.hours(e)));
-    var b = el("button", "hbtn nm__cal"); b.type = "button";
-    b.appendChild(svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>')); b.appendChild(el("span", null, "Add to calendar"));
+    body.appendChild(el("p", "nm__when", core.hours(e)));
+    var bars = el("div", "nm__actions");
+    var b = el("button", "btn btn--gold btn--sm nm__cal"); b.type = "button";
+    b.appendChild(svg(CAL)); b.appendChild(el("span", null, "Add to calendar"));
     b.addEventListener("click", function () {
       var blob = new Blob([buildICS(e)], { type: "text/calendar" }), a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "jay-steel-" + e.date + ".ics"; document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
     });
-    body.appendChild(b);
+    var all = el("a", "btn btn--line btn--sm"); all.href = "/markets/"; all.textContent = "All market dates";
+    bars.appendChild(b); bars.appendChild(all); body.appendChild(bars);
     box.appendChild(date); box.appendChild(body);
     addSchema(e);
   }
 
   function renderFollow(box) {
     box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "card lp lp--empty";
-    box.appendChild(el("p", "lp__state", "New posts every week."));
-    var a = el("a", "hbtn hbtn--solid"); a.href = IG; a.target = "_blank"; a.rel = "noopener";
-    a.appendChild(svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><circle cx="12" cy="12" r="4"/>')); a.appendChild(el("span", null, "Follow @JaySteelJewelry"));
+    box.appendChild(el("p", "eyebrow", "On social"));
+    box.appendChild(el("h3", null, "New posts every week."));
+    box.appendChild(el("p", "lp__state", "Drops, market mornings and behind-the-table moments — first on Instagram."));
+    var a = el("a", "btn btn--gold"); a.href = IG; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.appendChild(svg(CAM)); a.appendChild(el("span", null, "Follow @JaySteelJewelry"));
     box.appendChild(a);
   }
   function renderPost(box, data) {
     var p = data && data.latest;
     if (!p || !p.permalink || !/^https:\/\/(www\.)?(facebook\.com|instagram\.com|x\.com|twitter\.com|tiktok\.com)\//.test(p.permalink)) { renderFollow(box); return; }
-    box.textContent = ""; box.setAttribute("aria-busy", "false");
+    box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "card lp";
     var name = PF[p.platform] || "Social";
     var top = el("div", "lp__top"), pf = el("span", "lp__pf"), mk = document.createElement("img");
     mk.src = "/assets/mark-steel-96.png"; mk.alt = ""; mk.width = 22; mk.height = 21; pf.appendChild(mk);
     var who = el("div", "lp__who"); who.appendChild(el("b", null, "@JaySteelJewelry")); who.appendChild(el("span", null, name + " · " + relDate(p.date)));
     top.appendChild(pf); top.appendChild(who); box.appendChild(top);
     if (p.image && /^\/assets\/latest\//.test(p.image)) {
-      var fig = el("a", "lp__img"); fig.href = p.permalink; fig.target = "_blank"; fig.rel = "noopener"; fig.setAttribute("aria-label", "Open the post on " + name);
+      var fig = el("a", "lp__img"); fig.href = p.permalink; fig.target = "_blank"; fig.rel = "noopener noreferrer"; fig.setAttribute("aria-label", "Open the post on " + name);
       var im = document.createElement("img"); im.src = p.image; im.alt = "Latest JAY STEEL JEWELRY post"; im.loading = "lazy"; im.decoding = "async";
       if (p.image_w && p.image_h) { im.width = p.image_w; im.height = p.image_h; fig.style.aspectRatio = p.image_w + "/" + p.image_h; }
       im.onerror = function () { fig.remove(); };
       fig.appendChild(im); box.appendChild(fig);
     }
     var cap = cleanCaption(p.caption); if (cap) box.appendChild(el("p", "lp__cap", cap));
-    var act = el("div", "lp__act"), a = el("a", "hbtn"); a.href = p.permalink; a.target = "_blank"; a.rel = "noopener";
-    a.appendChild(el("span", null, "View on " + name)); a.appendChild(svg('<path d="M7 17 17 7M9 7h8v8"/>')); act.appendChild(a); box.appendChild(act);
+    var act = el("div", "lp__act"), a = el("a", "btn btn--line"); a.href = p.permalink; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.appendChild(el("span", null, "View on " + name)); a.appendChild(svg(ARROW)); act.appendChild(a); box.appendChild(act);
   }
 
   var yr = document.getElementById("yr"); if (yr) yr.textContent = String(new Date().getFullYear());
   var nm = document.getElementById("nm"), lp = document.getElementById("lp");
-  if (!root.fetch) { if (nm) renderMarket(nm, []); if (lp) renderFollow(lp); return; }
+  if (!root.fetch) { if (nm) renderOffseason(nm, []); if (lp) renderFollow(lp); return; }
   if (nm) Promise.all([getJSON(EVENTS), getJSON(APPROVED).catch(function () { return []; })])
-    .then(function (v) { renderMarket(nm, core.pickEvents(core.usableEvents(v[0]), null, v[1])); }).catch(function () { renderMarket(nm, []); });
+    .then(function (v) {
+      // Both helpers receive validated events; pickEvents keeps the days ahead, pickPast the season behind.
+      var usable = core.usableEvents(v[0]);
+      var next = core.pickEvents(usable, null, v[1]);
+      var past = core.pickPast(usable, null, v[1], 0);
+      renderMarket(nm, next, past);
+    }).catch(function () { renderOffseason(nm, []); });
   if (lp) getJSON(LATEST).then(function (d) { renderPost(lp, d); }).catch(function () { renderFollow(lp); });
 })(typeof window !== "undefined" ? window : globalThis);

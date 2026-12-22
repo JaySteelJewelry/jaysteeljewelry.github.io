@@ -38,7 +38,11 @@ test("no script a page loads builds a PayPal order in the browser", () => {
 });
 
 test("no public page links to /shop/ or a store", () => {
-  for (const f of ["index.html", "links/index.html", "shop/index.html", "links-preview/index.html", "assets/home.js", "links/links.js", "assets/steel-nav.js"]) {
+  for (const f of [
+    "index.html", "collection/index.html", "markets/index.html", "privacy/index.html", "404.html",
+    "links/index.html", "shop/index.html", "links-preview/index.html", "circuit/index.html",
+    "assets/home.js", "assets/markets.js", "assets/catalog.js", "assets/reels.js", "assets/subscribe.js", "links/links.js", "assets/steel-nav.js",
+  ]) {
     const s = read(f);
     assert.doesNotMatch(s, /href="\/?shop\/?["#]/, f);
     assert.doesNotMatch(s, /square/i, f);
