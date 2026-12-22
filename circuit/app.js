@@ -93,6 +93,10 @@
 
   /* ---------- DOM ---------- */
 
+  // The footer's mailto link is rendered from Studio (site.email); follow it when one is on the page.
+  var mailLink = document.querySelector('.foot__links a[href^="mailto:"]');
+  if (mailLink) EMAIL = mailLink.href.replace(/^mailto:/, "").split("?")[0];
+
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;

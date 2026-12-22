@@ -97,7 +97,8 @@ test('email signup: one field, same-origin endpoint, mail fallback when the host
   assert.match(html, /<form class="su__form" id="sform" data-source="home" novalidate>/);
   assert.match(html, /<input id="sf-email" name="email" type="email"/);
   assert.match(html, /<label class="sr" for="sf-email">Email address<\/label>/);
-  assert.match(html, /<button class="btn btn--gold" type="submit">Join the list<\/button>/);
+  // Editable copy sits in a Studio marker; the form structure around it stays static.
+  assert.match(html, /<button class="btn btn--gold" type="submit"><!--ed:pages\.home\.latest\.signupButton-->[^<]+<!--\/ed:pages\.home\.latest\.signupButton--><\/button>/);
   const sub = rd('assets/subscribe.js');
   assert.match(sub, /fetch\("\/api\/subscribe"/, 'same-origin only: no third-party form');
   assert.match(sub, /mailto:/, 'a host with no API still gets the address to the shop');

@@ -19,6 +19,9 @@
   var PAGE = "https://jaysteeljewelry.github.io/links/";
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var DOC = typeof document !== "undefined" ? document : null;
+  var mailLink = DOC && DOC.querySelector('.foot__mail');
+  var TO = (mailLink && mailLink.href.replace(/^mailto:/, "").split("?")[0]) || "jaysteeljewelry@gmail.com";
 
   /* Calendar files and Google Calendar links come from /assets/events-core.js — one implementation,
      shared with the Circuit app. */
@@ -112,10 +115,10 @@
     var wrap = el("div", "cal__state cal__off");
     wrap.appendChild(el("p", "cal__off-kicker", "Season update"));
     wrap.appendChild(el("strong", "cal__off-title", "We couldn't load the season just now."));
-    wrap.appendChild(el("p", "cal__off-copy", "Check your connection and try again, or email jaysteeljewelry@gmail.com for the latest dates."));
+    wrap.appendChild(el("p", "cal__off-copy", "Check your connection and try again, or email " + TO + " for the latest dates."));
     var acts = el("div", "cal__off-actions");
     var ig = el("a", "btn btn--gold", "Check Instagram"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
-    var mail = el("a", "btn btn--line", "Email us for dates"); mail.href = "mailto:jaysteeljewelry@gmail.com";
+    var mail = el("a", "btn btn--line", "Email us for dates"); mail.href = "mailto:" + TO;
     acts.appendChild(ig); acts.appendChild(mail);
     wrap.appendChild(acts);
     box.appendChild(wrap);

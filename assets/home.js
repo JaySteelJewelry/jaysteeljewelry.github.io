@@ -13,7 +13,12 @@
   ];
   var APPROVED = ["/data/approved_events.json", "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json"];
   var LATEST = ["/data/latest_post.json", "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/latest_post.json"];
+  var DOC = typeof document !== "undefined" ? document : null;
   var IG = "https://www.instagram.com/jaysteeljewelry/";
+  var igLink = DOC && DOC.querySelector('.sfoot__links a[href*="instagram.com"]');
+  if (igLink) IG = igLink.href;
+  var mailLink = DOC && DOC.querySelector('.sfoot__links a[href^="mailto:"]');
+  var TO = (mailLink && mailLink.href.replace(/^mailto:/, "").split("?")[0]) || "jaysteeljewelry@gmail.com";
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var PF = { facebook: "Facebook", instagram: "Instagram", x: "X", tiktok: "TikTok" };
@@ -129,9 +134,9 @@
     box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "offseason";
     box.appendChild(el("p", "eyebrow", "Season update"));
     box.appendChild(el("h3", "offseason__title", "We couldn't load the season just now."));
-    box.appendChild(el("p", "offseason__copy", "Check your connection and try again, or email jaysteeljewelry@gmail.com and we'll send the latest dates."));
+    box.appendChild(el("p", "offseason__copy", "Check your connection and try again, or email " + TO + " and we'll send the latest dates."));
     var acts = el("div", "offseason__actions");
-    var mail = el("a", "btn btn--gold"); mail.href = "mailto:jaysteeljewelry@gmail.com"; mail.textContent = "Email us for dates";
+    var mail = el("a", "btn btn--gold"); mail.href = "mailto:" + TO; mail.textContent = "Email us for dates";
     var ig = el("a", "btn btn--line"); ig.href = IG; ig.target = "_blank"; ig.rel = "noopener noreferrer"; ig.textContent = "Check Instagram";
     acts.appendChild(mail); acts.appendChild(ig); box.appendChild(acts);
   }

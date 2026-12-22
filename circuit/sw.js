@@ -1,11 +1,11 @@
 /* THE CIRCUIT service worker — the app shell is cached so the season opens instantly and works with no
    signal (markets are outdoors; the wifi is not). The market data itself is network-first, with the last
    good copy kept as the offline fallback. */
-const VERSION = "jsj-circuit-9d32d637";
+const VERSION = "jsj-circuit-087aa1af";
 const SHELL = [
   "./",
   "circuit.css?v=5c4fe5bc",
-  "app.js?v=4cb00d01",
+  "app.js?v=9e3b7fb5",
   "/assets/events-core.js?v=f23b59f8",
   "/assets/mark-steel-96.png",
   "/assets/icon-192.png",

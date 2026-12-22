@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /jaysteel-hq/
+Disallow: /admin/
 
 Sitemap: https://jaysteeljewelry.github.io/sitemap.xml

@@ -15,6 +15,9 @@
   ];
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var DOC = typeof document !== "undefined" ? document : null;
+  var mailLink = DOC && DOC.querySelector('.sfoot__links a[href^="mailto:"]');
+  var TO = (mailLink && mailLink.href.replace(/^mailto:/, "").split("?")[0]) || "jaysteeljewelry@gmail.com";
 
   /* ---------- pure helpers (tested without a DOM) ---------- */
 
@@ -209,7 +212,7 @@
   }
   function feedError() {
     nextBox.textContent = ""; nextBox.setAttribute("aria-busy", "false");
-    nextBox.appendChild(el("p", "nm__state", "We couldn't load the season just now. Email jaysteeljewelry@gmail.com or check Instagram for dates."));
+    nextBox.appendChild(el("p", "nm__state", "We couldn't load the season just now. Email " + TO + " or check Instagram for dates."));
     renderUnavailable("The season feed didn't load. Please try again in a moment.");
   }
 
@@ -236,7 +239,7 @@
 
   if (!root.fetch) {
     nextBox.textContent = ""; nextBox.setAttribute("aria-busy", "false");
-    nextBox.appendChild(el("p", "nm__state", "Your browser can't load the live season feed. Email jaysteeljewelry@gmail.com or check Instagram for dates."));
+    nextBox.appendChild(el("p", "nm__state", "Your browser can't load the live season feed. Email " + TO + " or check Instagram for dates."));
     renderUnavailable("Your browser can't load the live season feed.");
     return;
   }

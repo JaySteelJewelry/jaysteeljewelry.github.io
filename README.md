@@ -17,9 +17,39 @@ Jacksonville, FL. Live: https://jaysteeljewelry.github.io — flagship site rebu
 - `assets/theme-init.js` + `assets/steel-nav.js` — theme applied before first paint; Dark / Light / Match phone saved in `localStorage` `jsj-theme`.
 - `contact.js` — Contact form builds a `mailto:` in the visitor's own mail app. No backend, nothing stored.
 - `season.ics` — the whole public season as one calendar subscription, linked from `/links/`. Built by `scripts/season-ics.mjs` from the same `assets/events-core.js` rules as the pages (approval gate, venue + city only, no street address) and rewritten by `npm run sync:events`; `test/events-data.test.mjs` byte-compares it against a fresh build, so it cannot drift from the feed. Each event links to `/links/`, never back to the calendar file a subscriber already has, and carries a display reminder at 19:00 the evening before — a subscription that tells people about a stop instead of waiting to be opened. `/links/` offers it as a subscription — `webcal://` for Apple Calendar, Google's `cid=webcal://…` add-by-URL for Google, and a plain download as the fallback — so a visitor subscribes once instead of saving one stale copy.
-- `data/latest_post.json` (optional image under `assets/latest/`) — written by Tab's latest-post updater; with no file the page shows "Follow @JaySteelJewelry". A missing file is fine, an old one is not: the home page will happily promote a market that already happened, so `npm run check:freshness` ages the post's own date on the same 14/30-day thresholds as the feed.
+- `data/latest_post.json` (optional image under `assets/latest/`) — written by Tab's latest-post updater or edited in Studio; with no file the page shows "Follow @JaySteelJewelry". A missing file is fine, an old one is not: the home page will happily promote a market that already happened, so `npm run check:freshness` ages the post's own date on the same 14/30-day thresholds as the feed.
 - `scripts/sync_inventory.py` + `.github/workflows/shop-sync.yml` — POS → `shop/products.json`, still running for a future reopening.
 - `scripts/asset-versions.mjs` — every `?v=` in the pages (and the Circuit's precache list and cache name) is the content hash of the file it names, so a rewrite is a cache key that changes exactly when the bytes do. `npm run version:assets` writes them, `npm run check:assets` fails when one is stale, and `test.yml` runs the check.
+
+## Studio — the admin at `/admin/`
+
+Studio is the content backend for the whole site. It is plain HTML/CSS/JS in `admin/` plus zero-dependency handlers under `server/admin/` and `server/api/admin/`, exposed on the same `/api/admin/*` routes as the shop API (Vercel `api/admin/*.mjs`, Netlify `netlify/functions/admin-*.mjs`, or `node server/dev.mjs`). GitHub Pages cannot run it: `/admin/` there shows a short "not available on this host" note.
+
+**What can be edited** (nothing is hard-coded in a template by hand any more — every public page carries `<!--ed:…-->` / `<!--ed-loop:…-->` markers that the renderer fills from `data/content.json`):
+
+- **Pages** — every headline, paragraph, eyebrow, button label, FAQ question/answer, material row, meta title/description (and the og/twitter tags that mirror them), the 404 and coming-soon shop cards, all privacy sections. Text fields accept `**bold**`, `*italic*` and `[label](/path)` links (escaped first; only `/`, `#`, `mailto:` and `https://` hrefs survive).
+- **Collection** — pieces, order, featured flag, copy, care note, details list. Posters (JPG) and reels (MP4) upload to `/media/reels/web/<piece-id>.jpg|.mp4`; publishing refuses a piece whose files are not in the repo yet.
+- **Market season** — add/edit/delete stops, status, paid, and the allowlist ("Approved"). A stop shows only when the shared `events-core` rules allow it — venue + city only, never Hyatt Place or Park Street. Publishing stamps `"managedBy": "studio"`: after that `npm run sync:events` skips the upstream feed (use `--force` to overwrite) and `check:freshness` treats the feed as Studio-managed instead of telling you to run a sync that would clobber your edits.
+- **Latest post** — on/off toggle, platform, permalink, date, caption and an optional image under `/assets/latest/`.
+- **Site & socials** — contact email (updates every `mailto:`, displayed address, contact form and footer in one publish), footer blurb/small print, signup privacy note, calendar heading/lede, and each social link's URL plus footer / links-page visibility.
+
+**How publishing works.** Drafts live only in the open browser tab until **Publish changes** is pressed (the browser warns before leaving with unsaved edits). The server validates every draft (brand rules — no "handmade", "wholesale", "square", Hyatt Place or Park Street; no phone links/numbers or home addresses; no price/SKU/cart fields; shape, lengths, event feed via `events-core.validateEvents`), renders all 8 pages plus `data/content.json`, `data/collection.json`, `data/events.json`, `data/approved_events.json`, `data/latest_post.json`, `season.ics` and `sitemap.xml`, and writes **only the files whose bytes changed**. On Vercel/Netlify it commits them to `GITHUB_CONTENT_BRANCH` in **one atomic commit** through the GitHub Git Data API (never force-pushes; a moved branch returns `409 publish_conflict`). Locally (`server/dev.mjs`) it rewrites the working tree instead, so no GitHub token is needed. `events.updated` only moves to today (Eastern) when rows actually change, and `data/approved_events.json` is only rewritten when the allowlist changes. Committed pages must equal `renderSite()` of the committed data — `test/admin.test.mjs` is the drift guard.
+
+**Auth and CSRF.** One password, hashed with scrypt (`ADMIN_PASSWORD_HASH`), verified in constant time; login is throttled per IP (6 failures per 10 minutes). A successful login sets `jsj_admin`, an HMAC-SHA256 signed (8 h) `HttpOnly; SameSite=Strict; Secure` cookie keyed by `ADMIN_SESSION_SECRET`. Every `/api/admin/*` route requires the cookie plus the `x-jsj-admin: 1` header and same-origin `Origin`, so a cross-site form cannot trigger a publish or upload. Uploads are capped at 2.5 MB decoded and checked by magic bytes (MP4/JPG for pieces, JPG/PNG/WebP for the latest post); slugs are restricted to `[a-z0-9-]`. The admin page carries its own strict CSP (`script-src 'self'; style-src 'self'`, no inline script/style, `frame-ancestors 'none'`, `form-action 'none'`), `noindex`, and `robots.txt` disallows `/admin/`.
+
+**Set it up locally** (the dev server reads `.env.local`, which is git-ignored):
+
+```bash
+npm run admin:password -- "a long unique passphrase"   # prints ADMIN_PASSWORD_HASH=scrypt$...
+# create .env.local with:
+#   ADMIN_PASSWORD_HASH=scrypt$...
+#   ADMIN_SESSION_SECRET=$(openssl rand -base64 32)
+npm start          # open http://localhost:8787/admin/
+```
+
+In local dev Studio always writes this working tree (`ADMIN_LOCAL_ROOT`); publish, then commit and push yourself as usual. An empty password hash closes every `/api/admin/*` route with `503 admin_not_configured`.
+
+**Set it up on Vercel/Netlify** (Settings → Environment Variables): `ADMIN_PASSWORD_HASH`, `ADMIN_SESSION_SECRET`, and a fine-grained GitHub token `GITHUB_CONTENT_TOKEN` with **Contents: read and write** on the site repo. Optional `GITHUB_CONTENT_REPO` (default `JaySteelJewelry/jaysteeljewelry.github.io`) and `GITHUB_CONTENT_BRANCH` (default `main`). Without the token (and without `ADMIN_LOCAL_ROOT`) Studio still logs in and shows content, but publishing and uploads answer `503 admin_storage_not_configured`. Media uploads commit their file on their own before the publish that points at it.
 
 ## The Circuit — the market app
 
@@ -93,6 +123,11 @@ Handlers speak standard `Request`/`Response`. `api/*.mjs` bridges them to Vercel
 | `WEBHOOK_URL` | server only | Where the outbound events are POSTed. Empty keeps every webhook silent. |
 | `WEBHOOK_SECRET` | server only | The signing secret the receiver verifies with (`openssl rand -base64 24`, optional `whsec_` prefix). |
 | `CRON_SECRET` | server only | The bearer token `/api/webhook-retry` requires (`openssl rand -hex 32`). Empty closes that route (503). Vercel Cron sends it automatically once it is set. |
+| `ADMIN_PASSWORD_HASH` | server only | Studio password hash from `npm run admin:password -- "…"`. Empty closes `/api/admin/*` (503). |
+| `ADMIN_SESSION_SECRET` | server only | Signs the `jsj_admin` session cookie (`openssl rand -base64 32`). |
+| `GITHUB_CONTENT_TOKEN` | server only | Fine-grained GitHub token (Contents: read and write) Studio uses to commit published pages and uploads. Empty, with no `ADMIN_LOCAL_ROOT`, closes publishing (503). |
+| `GITHUB_CONTENT_REPO` / `GITHUB_CONTENT_BRANCH` | server only | Optional target repo and branch (defaults: this repo, `main`). |
+| `ADMIN_LOCAL_ROOT` | local only | Set automatically by `node server/dev.mjs` to the repo root so Studio edits the working tree instead of GitHub. |
 
 `.env.example` lists the webhook names with empty values; copy it to a git-ignored `.env.local` (or set them in the host's dashboard) and never commit a filled-in copy.
 
@@ -198,7 +233,7 @@ Every workflow is pinned to commit SHAs, and `test/security.test.mjs` fails the 
 | Workflow | When | What |
 | --- | --- | --- |
 | `test.yml` | every push to `main`, every PR | `node --test test/*.test.mjs` + `npm run check:events`, `check:assets`, `check:sitemap` and `check:outbox` (the outbox SQL against Postgres in WebAssembly). GitHub Pages publishes `main` directly, so this is the gate. |
-| `feed-sync.yml` | daily, and on demand | `npm run sync:events`: pull the season feed, validate it, project it, rewrite `season.ics` and `sitemap.xml`, commit only when clean. |
+| `feed-sync.yml` | daily, and on demand | `npm run sync:events`: pull the season feed, validate it, project it, rewrite `season.ics` and `sitemap.xml`, commit only when clean. Skips a feed edited in Studio (`managedBy: "studio"`) unless run with `--force`. |
 | `freshness.yml` | every push to `main`, daily, and on demand | `npm run check:freshness`: is what the site shows still current? Warns once the feed or `season.ics` reaches 14 days without an update, compares the shipped feed with upstream and fails when it lags (the daily sync stopped landing), fails when the calendar disagrees with the feed (different stop count, or an older `DTSTAMP`), warns while the season is running out (only one public stop ahead, or the last one inside the 14-day window), fails when the season has run out of dates, and ages the home page's latest post on the same thresholds. Runs half an hour after the feed sync. |
 | `smoke.yml` | every push to `main`, daily, and on demand | `node scripts/smoke.mjs`: asks the live origin, not the repo — every page 200, the feed parses with `city` and no `address`, `season.ics` is a calendar with stops and no street, every `?v=` asset the home page asks for exists, a missing path is a 404, the live home page is on the published commit's asset version, and the live `season.ics` lists exactly the stops the live feed does, links each one to `/links/` and carries a reminder for each. Triggered by the push itself (not by GitHub's internal Pages workflow name) and retries for ~2 min while Pages publishes. It also ages the live feed and calendar and warns (annotated on the run) when either is older than two weeks. |
 | `shop-sync.yml` | every 30 min | POS → `shop/products.json`, skipped until the POS key is set. |
@@ -207,7 +242,7 @@ Every workflow is pinned to commit SHAs, and `test/security.test.mjs` fails the 
 
 **Nothing hand-dates the sitemap either.** A typed `<lastmod>` is a promise nobody renews — the page keeps changing and the date quietly stops, which is how the season read `2026-11-09` for a fortnight while the feed moved on. `scripts/sitemap.mjs` reads each date from the data behind that page (`feedAsOf` / `postAsOf`, the same helpers `check:freshness` uses), so editing the feed or the latest post moves it and nothing else does. A page whose data carries no date gets no `<lastmod>` at all — optional in the protocol, and honest — rather than a remembered one. `npm run sitemap` writes it, `npm run check:sitemap` is a `test.yml` step, and the daily sync rewrites it in the same commit as the feed.
 
-**The feed is served from this repo.** `data/events.json` is a *projection*: only the fields the pages render (id, name, series, kind, status, paid, dates and times, venue, city) plus feed-level `updated`/`timezone`. Notes, fees, contacts, application state and next steps stay in the logistics repo — `scripts/feed-projection.mjs` is the single list, and `test/events-data.test.mjs` fails if anything else appears. Street addresses don't ship either: the sync turns the upstream `address` into `city` once, so the public file says `"Jacksonville, FL"` and nothing more.
+**The feed is served from this repo.** `data/events.json` is a *projection*: only the fields the pages render (id, name, series, kind, status, paid, dates and times, venue, city) plus feed-level `updated`/`timezone` (and `managedBy: "studio"` once the season has been edited in Studio — `npm run sync:events` then leaves the feed alone unless run with `--force`, and `check:freshness` stops comparing it to upstream and just reports its age). Notes, fees, contacts, application state and next steps stay in the logistics repo — `scripts/feed-projection.mjs` is the single list, and `test/events-data.test.mjs` fails if anything else appears. Street addresses don't ship either: the sync turns the upstream `address` into `city` once, so the public file says `"Jacksonville, FL"` and nothing more.
 
 `npm run sync:events` does the same thing by hand (and is what the cron runs), with `EVENTS_SOURCE=<url>` to point at a different upstream. A failed validation writes nothing.
 
@@ -220,8 +255,8 @@ The home page's "Latest post" has the same blind spot one file over. `data/lates
 ## Local development
 
 ```bash
-npm start          # http://localhost:8787 — the site and /api/* on one origin
-npm test           # node --test test/*.test.mjs (147 tests, no network)
+npm start          # http://localhost:8787 — the site, /api/* and Studio at /admin/ on one origin
+npm test           # node --test test/*.test.mjs (179 tests, no network)
 npm ci && npm run check:outbox   # the webhook outbox's SQL against Postgres (PGlite)
 npm run check:freshness   # feed, /season.ics and the latest post current? (warn at 14 days, compare to upstream, warn when the season runs out)
 node db/seed.mjs --print --file products.json   # inspect seed rows without a database
@@ -242,6 +277,7 @@ only for `check:outbox`.
 - No credentials in the repo: POS keys live in GitHub Actions secrets, server keys in the host's environment, and workflow actions are pinned to commit SHAs.
 - The shop never trusts a browser-supplied price; `test/shop-api.test.mjs` asserts that a tampered cart still charges the database price.
 - `test/security.test.mjs` enforces the CSP, inline-script, safe-link and pinned-action rules; `test/shop.test.mjs` fails if a page script builds a PayPal order itself.
+- Studio (`/admin/`) keeps all of its state server-side behind the password: an scrypt hash in the host's environment, an HMAC-signed `HttpOnly; SameSite=Strict` cookie with an 8 h expiry, per-IP login throttling, a mandatory `x-jsj-admin: 1` header plus same-origin check on every call, strict CSP with no inline script/style, `noindex` and `Disallow: /admin/` in `robots.txt`. Drafts are validated again on the server before rendering; `test/admin.test.mjs` covers auth, CSRF, uploads, validation, atomic GitHub commits (mocked API), local publish and the render drift guard.
 
 ## Repo notes
 

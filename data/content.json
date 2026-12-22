@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "site": {
+    "email": "jaysteeljewelry@gmail.com",
+    "calendar": {
+      "title": "Put the season in your calendar",
+      "lede": "Every confirmed public stop, updated as dates are added. Subscribe once and the new dates come to you."
+    },
+    "signupNote": "We keep your address only to send market dates and first looks. It is never sold or shared. Read our [privacy note](/privacy/).",
+    "footerBlurb": "Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Found in person around Jacksonville, FL.",
+    "footerEditorial": "No trackers. No cookies. Just jewelry.",
+    "socials": [
+      {
+        "id": "instagram",
+        "label": "Instagram",
+        "url": "https://www.instagram.com/jaysteeljewelry/",
+        "aria": "Instagram — @jaysteeljewelry (opens in a new tab)",
+        "footer": true,
+        "links": false
+      },
+      {
+        "id": "tiktok",
+        "label": "TikTok",
+        "url": "https://www.tiktok.com/@jaysteeljewelry",
+        "aria": "TikTok — @jaysteeljewelry (opens in a new tab)",
+        "footer": true,
+        "links": true
+      },
+      {
+        "id": "facebook",
+        "label": "Facebook",
+        "url": "https://www.facebook.com/p/Jay-Steel-Jewelry-61579350315729/",
+        "aria": "Facebook — Jay Steel Jewelry (opens in a new tab)",
+        "footer": true,
+        "links": true
+      },
+      {
+        "id": "threads",
+        "label": "Threads",
+        "url": "https://www.threads.com/@jaysteeljewelry",
+        "aria": "Threads — @jaysteeljewelry (opens in a new tab)",
+        "footer": true,
+        "links": true
+      },
+      {
+        "id": "x",
+        "label": "X",
+        "url": "https://x.com/JaySteelJewelry",
+        "aria": "X — @JaySteelJewelry (opens in a new tab)",
+        "footer": false,
+        "links": true
+      },
+      {
+        "id": "pinterest",
+        "label": "Pinterest",
+        "url": "https://www.pinterest.com/jaysteeljewelry/",
+        "aria": "Pinterest — jaysteeljewelry (opens in a new tab)",
+        "footer": false,
+        "links": true
+      },
+      {
+        "id": "youtube",
+        "label": "YouTube",
+        "url": "https://www.youtube.com/@jaysteeljewelry",
+        "aria": "YouTube — @jaysteeljewelry (opens in a new tab)",
+        "footer": false,
+        "links": true
+      }
+    ]
+  },
+  "pages": {
+    "home": {
+      "meta": {
+        "title": "JAY STEEL JEWELRY — Hypoallergenic, non-tarnish jewelry | Jacksonville, FL",
+        "description": "JAY STEEL JEWELRY (@JaySteelJewelry): hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Explore the collection and find the next market in Jacksonville, FL."
+      },
+      "hero": {
+        "eyebrow": "Jacksonville, Florida · Jewelry for real life",
+        "claim": "Shine that stays.",
+        "lede": "Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver.",
+        "ctaCollection": "Explore the collection",
+        "ctaMarkets": "Find us at a market"
+      },
+      "collection": {
+        "eyebrow": "The Collection · Six pieces",
+        "title": "Pieces to wear, not to save for later.",
+        "cta": "See all six pieces",
+        "lede": "Chains, hoops, bracelets and a matching set — each chosen for its finish, its weight and how it catches the light. See them in motion, then come try one on."
+      },
+      "standard": {
+        "eyebrow": "Our standard",
+        "title": "The material is the point.",
+        "body1": "We work in metals that hold up to real life: 316L stainless steel, 18K gold plating, gold-filled and 925 sterling silver. The result is jewelry that is hypoallergenic and non-tarnish, without a delicate-care ritual.",
+        "body2": "Every piece is made in one of three material families. That is the whole list — no mystery finishes, and nothing that needs babying to look good.",
+        "cta": "Meet the pieces",
+        "sealLineA": "Built to be worn.",
+        "sealLineB": "Chosen to last.",
+        "care": "**Keep it bright:** wipe with a soft, dry cloth. Keep pieces away from perfume, lotion and pool water, and store them dry."
+      },
+      "metals": [
+        {
+          "title": "18K gold plating over 316L stainless steel",
+          "text": "A warm gold finish on a strong, low-reaction stainless steel base."
+        },
+        {
+          "title": "Gold-filled",
+          "text": "A thick layer of gold bonded to a base metal, for lasting color and warmth."
+        },
+        {
+          "title": "925 sterling silver",
+          "text": "Classic sterling silver with a brighter, cooler shine."
+        }
+      ],
+      "markets": {
+        "eyebrow": "Markets & pop-ups",
+        "title": "Find us in person.",
+        "cta": "Market calendar",
+        "lede": "Try pieces on, see the finishes in daylight, and ask us anything. Here is the next stop and the latest update on the season."
+      },
+      "latest": {
+        "eyebrow": "Latest post & email",
+        "title": "Fresh from the table.",
+        "signupEyebrow": "Market dates by email",
+        "signupTitle": "Be first to know where we'll be.",
+        "signupLede": "A short note when new dates are confirmed — plus the first look at new pieces. No spam, and you can leave the list any time.",
+        "signupButton": "Join the list"
+      },
+      "faq": {
+        "eyebrow": "Good to know",
+        "title": "Questions, answered.",
+        "items": [
+          {
+            "q": "Is JAY STEEL jewelry hypoallergenic?",
+            "a": "Yes. Our pieces are made with 316L stainless steel, gold-filled and 925 sterling silver, finished with 18K gold plating where noted. They are designed for sensitive skin."
+          },
+          {
+            "q": "Will the finish tarnish?",
+            "a": "Our jewelry is non-tarnish by design. To keep the finish bright, wipe it with a soft, dry cloth and keep it away from perfume, lotion and pool water. Store pieces dry and separate from harder metals."
+          },
+          {
+            "q": "Can I buy online?",
+            "a": "Not right now. Online checkout is paused while we focus on markets and new pieces. Join the email list for the reopening, or [write to us](#contact) about a piece you have in mind."
+          },
+          {
+            "q": "Where can I see a piece in person?",
+            "a": "At our markets and pop-ups around Jacksonville and beyond. Check the [market calendar](/markets/) for upcoming dates and the full season archive. You can also [email us](#contact) and ask us to bring a specific piece to a stop."
+          },
+          {
+            "q": "Can you hold a piece or take a custom request?",
+            "a": "Yes. Email us the piece and the market you plan to visit, and we will confirm what we can bring. We also take a small number of custom requests — choose “Custom request” in the contact form below."
+          },
+          {
+            "q": "How do I hear about new dates?",
+            "a": "Two ways: subscribe to the season calendar (Apple Calendar, Google Calendar or the .ics download) and it updates as dates are added, or join the email list above. Instagram always has the latest too."
+          }
+        ]
+      },
+      "contact": {
+        "eyebrow": "Contact",
+        "title": "Ask us anything.",
+        "lede": "Questions about a piece, a custom request or an event? Write us and we'll answer by email.",
+        "directLabel": "Email us directly:",
+        "note": "Nothing is sent to or stored on this site: the form opens your own email app with the message ready to send."
+      }
+    },
+    "collection": {
+      "meta": {
+        "title": "The Collection · JAY STEEL JEWELRY",
+        "description": "Hypoallergenic, non-tarnish pieces from JAY STEEL JEWELRY: Cuban, rope and Figaro chains, chunky hoop earrings, a five-piece bracelet stack and a matching necklace and earring gift set."
+      },
+      "hero": {
+        "eyebrow": "The Collection · Six pieces",
+        "title": "A tight edit of *everyday* shine.",
+        "lede": "Chains, hoops, bracelets and a matching set — each one hypoallergenic and non-tarnish. See them in motion below, then try one on at a market or write to us about a piece.",
+        "notice": "**Online checkout is paused.** Every piece here can be seen in person at our markets. To ask about a piece or have it brought to a stop, email us — nothing on this page takes a payment."
+      },
+      "closing": {
+        "eyebrow": "Not sure which one?",
+        "title": "See them in daylight.",
+        "text": "Finishes look different in person. Find us at the next market, or tell us what you have in mind and we'll help you choose.",
+        "ctaPrimary": "Find a market",
+        "ctaSecondary": "Ask a question"
+      }
+    },
+    "markets": {
+      "meta": {
+        "title": "Markets & Pop-Ups · JAY STEEL JEWELRY",
+        "description": "Find JAY STEEL JEWELRY in person around Jacksonville, FL. See the next market, every upcoming date, the full season archive, and subscribe to the season calendar."
+      },
+      "hero": {
+        "eyebrow": "Markets & pop-ups",
+        "title": "Find us *in person.*",
+        "lede": "Try pieces on, see the finishes in daylight, and ask us anything. Here is the next stop, every date ahead, and the full season behind us.",
+        "ctaPrimary": "Get dates by email",
+        "ctaSecondary": "Browse the season"
+      },
+      "next": {
+        "eyebrow": "Next up"
+      },
+      "upcoming": {
+        "eyebrow": "On the calendar",
+        "title": "Dates ahead"
+      },
+      "archive": {
+        "eyebrow": "Season archive"
+      },
+      "notify": {
+        "eyebrow": "Market dates by email",
+        "title": "Never miss a market.",
+        "lede": "One short note when new dates are confirmed. No spam, and you can leave the list any time.",
+        "button": "Join the list"
+      },
+      "visit": {
+        "title": "Plan your visit",
+        "lede": "Times are Eastern. We publish venue and city only — check the market's own listing for exact directions, and check Instagram before you travel in case plans changed.",
+        "ctaInstagram": "Latest on Instagram",
+        "ctaAsk": "Ask us a question",
+        "ctaCollection": "Browse the collection"
+      }
+    },
+    "links": {
+      "meta": {
+        "title": "JAY STEEL JEWELRY · Socials & Where to Find Us",
+        "description": "Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Follow along, explore the collection and see where to find us next."
+      },
+      "brand": {
+        "material": "18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver."
+      },
+      "perks": [
+        "Hypoallergenic",
+        "Non-tarnish",
+        "18K gold plated"
+      ],
+      "cta": {
+        "instagramLabel": "Instagram",
+        "instagramSub": "@jaysteeljewelry · new drops first",
+        "collectionLabel": "Explore the collection",
+        "collectionSub": "Six pieces, seen in motion",
+        "marketsLabel": "Markets & pop-ups",
+        "marketsSub": "Next dates, archive & calendar"
+      },
+      "follow": {
+        "title": "Follow along"
+      },
+      "calendar": {
+        "title": "Find us at",
+        "lede": "Come try pieces on. Upcoming markets & pop-ups.",
+        "subsLede": "Every public stop in your own calendar, updated as dates are confirmed."
+      },
+      "share": {
+        "title": "Share the shine",
+        "lede": "Know someone who'd love these? Send them our page."
+      }
+    },
+    "privacy": {
+      "meta": {
+        "title": "Privacy & Accessibility · JAY STEEL JEWELRY",
+        "description": "How JAY STEEL JEWELRY handles your information: no trackers, no cookies, no third-party scripts. How to unsubscribe or ask for deletion, and our accessibility commitment."
+      },
+      "hero": {
+        "eyebrow": "Privacy & accessibility",
+        "title": "Your data, *in plain English.*",
+        "lede": "We do not track you. This page explains what we keep, why we keep it, and how to have it removed.",
+        "updated": "Last updated: December 21, 2026"
+      },
+      "aside": {
+        "title": "The short version",
+        "text": "No analytics, no advertising pixels, no cookies, no third-party scripts or fonts. We only keep what you choose to send us, and you can ask us to remove it at any time.",
+        "cta": "Unsubscribe"
+      },
+      "collect": {
+        "title": "What we collect",
+        "p1": "**If you join the email list:** we store the email address you type, the page you joined from and the time you joined. On the static GitHub Pages copy of this site, where the signup service is not connected, the form does not send us anything; it opens your own email app so you can choose to send it.",
+        "p2": "**If you write to us:** through the contact form or directly, we receive your name, email address and message. The contact form on this site does not send or store anything itself; it opens your own email app with the message ready to send.",
+        "p3": "**Technical logs:** like almost any website, our hosting provider may keep standard logs such as IP address, browser type and time of request to keep the service secure and reliable. We do not use those logs to track visitors or build profiles.",
+        "p4": "**On your device:** your browser's local storage keeps small settings — your theme choice, the stops you save in The Circuit, and the last season sync time. They stay in your browser and are not sent to us."
+      },
+      "use": {
+        "title": "How we use it",
+        "text": "Only to send the market dates and first looks you asked for, and to answer your message. We do not sell, rent or share your details. We do not add you to any other list or send automated marketing."
+      },
+      "unsubscribe": {
+        "title": "Unsubscribe or delete your data",
+        "text": "Email us from the address you signed up with and ask us to remove you. We will take you off the list and confirm by email. You can also ask what we hold, correct it or delete it — we answer these requests by email.",
+        "button": "Unsubscribe by email"
+      },
+      "cookies": {
+        "title": "Cookies and tracking",
+        "text": "None. We set no cookies. There is no analytics tool, advertising pixel, social embed or third-party font on this site. Every script, stylesheet, font and video is served from this site."
+      },
+      "accessibility": {
+        "title": "Accessibility",
+        "p1": "We want everyone to be able to use this site. We aim for WCAG 2.2 AA: clear headings, keyboard access, visible focus, strong contrast, reduced-motion support and text alternatives for visual content. Every product video is silent and sits beside a full text description.",
+        "p2": "If something is hard to use or blocks you, email [{{email}}](mailto:{{email}}?subject=Accessibility%20on%20jaysteeljewelry.github.io) and tell us what happened. We will help directly and work to fix it."
+      },
+      "changes": {
+        "title": "Changes to this page",
+        "text": "If this policy changes, we will update the date at the top of this page. Questions about privacy can go to the same email address: [{{email}}](mailto:{{email}})."
+      }
+    },
+    "shop": {
+      "meta": {
+        "title": "Online shop coming soon · JAY STEEL JEWELRY",
+        "description": "The JAY STEEL JEWELRY online shop is coming soon. Explore the collection and find us at our next market."
+      },
+      "card": {
+        "eyebrow": "Online shop",
+        "title": "Online shop coming soon",
+        "lede": "Online checkout is paused while we focus on markets and new pieces. Come try pieces on in person, or browse the collection and ask us about a piece."
+      }
+    },
+    "notfound": {
+      "meta": {
+        "title": "Page not found · JAY STEEL JEWELRY"
+      },
+      "card": {
+        "eyebrow": "404 · Page not found",
+        "title": "That page isn’t here.",
+        "lede": "The link may be old, or the page may have moved. Try the collection, or see where we’ll be next."
+      }
+    }
+  }
+}

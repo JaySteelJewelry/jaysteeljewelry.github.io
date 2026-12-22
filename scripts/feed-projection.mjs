@@ -21,8 +21,10 @@ export const PUBLIC_FIELDS = [
   "city", // derived from `address` below — never copied raw, the street does not ship
 ];
 
-/* Feed-level provenance, nothing personal. */
-export const META_FIELDS = ["updated", "timezone"];
+/* Feed-level provenance, nothing personal. `managedBy: "studio"` marks a feed the owner edits in the
+   Studio admin: the upstream sync then leaves it alone unless run with --force, and the freshness check
+   does not tell the owner to run a sync that would overwrite their edits. */
+export const META_FIELDS = ["updated", "timezone", "managedBy"];
 
 /* Where a fresh copy of the feed lives. The sync and check:freshness read this one value, so the file
    the site ships and the file it is compared against can never turn out to be two different feeds. */

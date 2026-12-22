@@ -19,7 +19,8 @@
     "sync:events": "node scripts/sync-events.mjs",
     "season:ics": "node scripts/season-ics.mjs",
     "seed": "node db/seed.mjs",
-    "seed:print": "node db/seed.mjs --print"
+    "seed:print": "node db/seed.mjs --print",
+    "admin:password": "node scripts/admin-password.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1"
