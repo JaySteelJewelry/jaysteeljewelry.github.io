@@ -61,18 +61,28 @@ async function check() {
   };
   for (const path of PAGES) await checkPage(path);
 
+  // Sitemap <loc>s and calendar URLs carry the canonical site origin from events-core. ORIGIN can be
+  // a local or preview host, so check that origin and then request each page path from ORIGIN.
+  const SITE = (() => { try { return new URL(core.LINKS_PAGE).origin; } catch { return ""; } })();
+  if (!/^https?:\/\/[^/]+\/$/.test(core.LINKS_PAGE)) bad.push(`events-core LINKS_PAGE is ${core.LINKS_PAGE}, expected the site root ending in /`);
+
   // Every indexable page the live sitemap lists must answer. Studio removes unpublished pages from it.
   const sm = await get("/sitemap.xml");
   if (sm.status !== 200) bad.push(`/sitemap.xml -> HTTP ${sm.status}`);
   else {
     const locs = [...sm.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    if (!locs.some((l) => l === ORIGIN + "/")) bad.push("/sitemap.xml does not list the landing page");
-    if (locs.some((l) => l.includes("/links/"))) bad.push("/sitemap.xml still lists the retired /links/");
+    let listsLanding = false;
+    const listedLinks = [];
     for (const loc of locs) {
-      if (!loc.startsWith(ORIGIN + "/")) continue;
-      const path = loc.slice(ORIGIN.length);
-      if (!PAGES.includes(path)) await checkPage(path);
+      let u;
+      try { u = new URL(loc); } catch { bad.push(`/sitemap.xml has an invalid <loc>: ${loc}`); continue; }
+      if (SITE && u.origin !== SITE) { bad.push(`/sitemap.xml lists ${loc}, outside the site origin ${SITE}`); continue; }
+      if (u.pathname === "/") listsLanding = true;
+      if (u.pathname.startsWith("/links/")) listedLinks.push(loc);
+      if (!PAGES.includes(u.pathname)) await checkPage(u.pathname);
     }
+    if (!listsLanding) bad.push("/sitemap.xml does not list the landing page");
+    if (listedLinks.length) bad.push("/sitemap.xml still lists the retired /links/");
   }
   // The old /links/ tab is gone: its address must be a 404 now.
   const oldLinks = await get("/links/");
@@ -130,7 +140,6 @@ async function check() {
   }
 
   // Every versioned asset the home page asks for must exist: a stale ?v= after a bump is a 404 for the site.
-  if (core.LINKS_PAGE !== ORIGIN + "/") bad.push(`events-core LINKS_PAGE is ${core.LINKS_PAGE}, expected ${ORIGIN}/`);
   const home = pages["/"].body || "";
   const assets = [...new Set([...home.matchAll(/(?:src|href)="([^"]+\?v=[0-9a-f]{8})"/g)].map((m) => m[1]))];
   if (!assets.length) bad.push("the live home page references no versioned assets");

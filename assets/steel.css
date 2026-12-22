@@ -136,6 +136,14 @@ html[data-theme="light"] .smenu{background:radial-gradient(120% 80% at 88% 0%,rg
 html[data-theme="light"] .smenu__mark{box-shadow:0 10px 22px rgba(30,22,10,.18)}
 html[data-theme="light"] .sbar__nav a[aria-current="page"]{background:rgba(136,96,28,.09)}
 
+/* Short screens: the menu scrolls, so pin its top row (brand + close button) while the rows move. */
+@media (max-height:700px){
+  .smenu{padding-top:0}
+  .smenu__top{position:sticky;top:0;z-index:2;margin-bottom:-12px;padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:12px}
+  .smenu__top::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:100vw;transform:translateX(-50%);background:var(--st-bg-2);z-index:-1}
+  html[data-theme="light"] .smenu__top::before{background:#FFFCF6}
+}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .smenu,.smenu__list li,.btn,.sbar__nav a,.sbar__theme{transition:none}
