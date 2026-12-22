@@ -38,10 +38,20 @@ test("collection page renders all six pieces statically, with filters, reels, ca
     assert.match(page, new RegExp(`poster="${p.poster}"`), p.id + " poster");
     assert.match(page, new RegExp(`src="${p.video}"`), p.id + " video");
     assert.match(page, new RegExp(p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), p.id + " name on page");
+    // Every visible field of the card comes from data/collection.json, so a copy edit cannot leave the page stale.
+    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const block = page.match(new RegExp(`<article[^>]*id="${p.id}"[\\s\\S]*?</article>`))[0];
+    assert.ok(block.includes(`<span class="piece-card__cat">${esc(p.categoryLabel)}</span>`), p.id + " category label");
+    assert.ok(block.includes(`<h2 class="piece-card__name">${esc(p.name)}</h2>`), p.id + " name");
+    assert.ok(block.includes(`<p class="piece-card__mat">${esc(p.material)}</p>`), p.id + " material");
+    assert.ok(block.includes(`<p class="piece-card__desc">${esc(p.summary)}</p>`), p.id + " summary");
+    for (const d of p.details) assert.ok(block.includes(`<li>${esc(d)}</li>`), p.id + " detail: " + d);
+    assert.match(block, /Care:/, p.id + " care");
   }
   // The static cards and data/collection.json are one list: this guard fails if either side drifts.
   const ids = [...page.matchAll(/<article[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(ids, collection.pieces.map((p) => p.id), "static cards match the collection source, in order");
+  assert.equal((page.match(/<article class="piece-card/g) || []).length, collection.pieces.length, "one card per piece");
   assert.match(rd("assets/catalog.js"), /closest\("li"\)/, "a filtered card hides its grid slot");
   // All cards visible without JavaScript; the filter bar is enabled by catalog.js only.
   assert.match(page, /<div class="filters" id="piece-filters"[^>]*hidden>/);
