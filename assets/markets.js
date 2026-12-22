@@ -9,6 +9,10 @@
     "https://raw.githubusercontent.com/JaySteelJewelry/jaysteel-market-logistics-app/main/data/events.json",
     "https://jaysteeljewelry.github.io/jaysteel-market-logistics-app/data/events.json"
   ];
+  var APPROVED = [
+    "/data/approved_events.json",
+    "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json"
+  ];
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -56,8 +60,11 @@
   var PIN = "M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
   var ARROW = "M5 12h14M13 6l6 6-6 6";
 
-  function addSchema(e) {
+  function removeSchema() {
     var old = document.getElementById("jsj-event"); if (old) old.parentNode.removeChild(old);
+  }
+  function addSchema(e) {
+    removeSchema();
     var s = document.createElement("script"); s.type = "application/ld+json"; s.id = "jsj-event";
     s.textContent = JSON.stringify(core.eventSchema(e)); document.head.appendChild(s);
   }
@@ -90,6 +97,7 @@
     box.textContent = ""; box.setAttribute("aria-busy", "false");
     var e = view.upcoming[0];
     if (!e) {
+      removeSchema();
       var off = el("div", "offseason");
       off.appendChild(el("p", "eyebrow", "Season update"));
       off.appendChild(el("h2", "offseason__title", view.seasonYear ? "The " + view.seasonYear + " season has wrapped." : "New dates are coming soon."));
@@ -171,8 +179,9 @@
     var u = urls[i] + (urls[i].indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now();
     var ctl = root.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
     return fetch(u, { cache: "no-store", signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { clearTimeout(tm); if (!r.ok) throw new Error(r.status); return r.json(); })
-      .catch(function () { clearTimeout(tm); return getJSON(urls, i + 1); });
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (data) { clearTimeout(tm); return data; },
+        function () { clearTimeout(tm); return getJSON(urls, i + 1); });
   }
 
   var yr = document.getElementById("yr"); if (yr) yr.textContent = String(new Date().getFullYear());
@@ -182,26 +191,62 @@
   var archive = document.getElementById("past-list"), pastCount = document.getElementById("past-count");
   var archiveHead = document.getElementById("archive-title"), archiveNote = document.getElementById("archive-note");
   var updatedNote = document.getElementById("season-updated");
+
+  /* Replace the "Loading the season…" rows so a failed or unsupported fetch never looks unfinished. */
+  function renderUnavailable(message) {
+    if (list) {
+      list.textContent = "";
+      var row = el("li", "stop-row"); row.appendChild(el("p", "stop-row__meta", message)); list.appendChild(row);
+    }
+    if (archive) {
+      archive.textContent = "";
+      var past = el("li", "archive__row"); past.appendChild(el("p", "archive__meta", message)); archive.appendChild(past);
+    }
+    if (emptyNote) { emptyNote.hidden = true; emptyNote.textContent = ""; }
+    if (pastCount) pastCount.textContent = "";
+    if (archiveHead) archiveHead.textContent = "The season";
+    if (archiveNote) archiveNote.textContent = "The season archive didn't load just now. Please try again in a moment.";
+  }
+  function feedError() {
+    nextBox.textContent = ""; nextBox.setAttribute("aria-busy", "false");
+    nextBox.appendChild(el("p", "nm__state", "We couldn't load the season just now. Email jaysteeljewelry@gmail.com or check Instagram for dates."));
+    renderUnavailable("The season feed didn't load. Please try again in a moment.");
+  }
+
+  var loaded = null, shownKey = "";
+  /* Paint the season for the current Eastern clock; skip the DOM when nothing the page shows has changed. */
+  function paint(force) {
+    if (!loaded) return;
+    var clock = core.nowET(), view = seasonView(loaded.feed, loaded.approved, clock);
+    var key = view.upcoming.map(function (e) { return String(e.id); }).join(",") + "|" +
+      view.past.map(function (e) { return String(e.id); }).join(",") + "|" + view.updated + "|" +
+      (view.upcoming[0] ? countdownLabel(clock, view.upcoming[0]) : "");
+    if (!force && key === shownKey) return;
+    shownKey = key;
+    renderNext(nextBox, view, clock);
+    renderUpcoming(list, emptyNote, view, clock);
+    renderArchive(archive, view);
+    if (pastCount) pastCount.textContent = view.past.length ? "· " + view.past.length + (view.past.length === 1 ? " stop" : " stops") : "";
+    if (archiveHead) archiveHead.textContent = view.seasonYear ? "The " + view.seasonYear + " season" : "The season so far";
+    if (archiveNote) archiveNote.textContent = view.past.length
+      ? "Every public market and pop-up from this season, newest first. Venue and city only — check Instagram for the latest before you travel."
+      : "No public stops are in the archive yet. They will appear here after each market.";
+    if (updatedNote) updatedNote.textContent = view.updated ? "Season feed updated " + core.shortDate(view.updated) + ", " + view.updated.slice(0, 4) : "";
+  }
+
   if (!root.fetch) {
-    nextBox.textContent = ""; nextBox.appendChild(el("p", "nm__state", "New dates are coming soon. Email jaysteeljewelry@gmail.com to hear first."));
+    nextBox.textContent = ""; nextBox.setAttribute("aria-busy", "false");
+    nextBox.appendChild(el("p", "nm__state", "Your browser can't load the live season feed. Email jaysteeljewelry@gmail.com or check Instagram for dates."));
+    renderUnavailable("Your browser can't load the live season feed.");
     return;
   }
-  Promise.all([getJSON(SOURCES), getJSON(["/data/approved_events.json"]).catch(function () { return { ids: [] }; })])
+  Promise.all([getJSON(SOURCES), getJSON(APPROVED).catch(function () { return { ids: [] }; })])
     .then(function (v) {
-      var clock = core.nowET(), view = seasonView(v[0], v[1], clock);
-      renderNext(nextBox, view, clock);
-      renderUpcoming(list, emptyNote, view, clock);
-      renderArchive(archive, view);
-      if (pastCount) pastCount.textContent = view.past.length ? "· " + view.past.length + (view.past.length === 1 ? " stop" : " stops") : "";
-      if (archiveHead) archiveHead.textContent = view.seasonYear ? "The " + view.seasonYear + " season" : "The season so far";
-      if (archiveNote) archiveNote.textContent = view.past.length
-        ? "Every public market and pop-up from this season, newest first. Venue and city only — check Instagram for the latest before you travel."
-        : "No public stops are in the archive yet. They will appear here after each market.";
-      if (updatedNote) updatedNote.textContent = view.updated ? "Season feed updated " + core.shortDate(view.updated) + ", " + view.updated.slice(0, 4) : "";
+      loaded = { feed: v[0], approved: v[1] };
+      paint(true);
+      // Keep "Next stop" honest when a market ends while the page stays open.
+      setInterval(function () { if (loaded && !document.hidden) paint(false); }, 30000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden && loaded) paint(false); });
     })
-    .catch(function () {
-      nextBox.textContent = "";
-      nextBox.appendChild(el("p", "nm__state", "We couldn't load the season just now. Email jaysteeljewelry@gmail.com or check Instagram for dates."));
-      if (emptyNote) { emptyNote.hidden = false; emptyNote.textContent = "The season feed didn't load. Please try again in a moment."; }
-    });
+    .catch(function () { feedError(); });
 })(typeof window !== "undefined" ? window : globalThis);

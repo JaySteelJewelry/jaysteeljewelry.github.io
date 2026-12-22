@@ -13,7 +13,9 @@
     var shown = 0;
     cards.forEach(function (card) {
       var on = filter === "all" || card.getAttribute("data-category") === filter;
-      card.hidden = !on;
+      // The grid items are the <li> wrappers: hide the wrapper so filtered cards leave no empty cells.
+      var slot = card.closest ? card.closest("li") : null;
+      (slot || card).hidden = !on;
       if (on) shown += 1;
     });
     buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-filter") === filter ? "true" : "false"); });

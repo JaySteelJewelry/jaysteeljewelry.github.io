@@ -312,6 +312,7 @@
 
   function renderBring() {
     var piece = $("bring-piece"), stop = $("bring-stop"), btn = $("bring-btn"), note = $("bring-note");
+    var keepPiece = piece.value, keepStop = stop.value;
     piece.textContent = "";
     (ev.pieces.length ? ev.pieces : ["Any piece"]).forEach(function (p) {
       var name = typeof p === "string" ? p : String(p.name || p.id);
@@ -325,6 +326,10 @@
     if (!ev.events.length) {
       var o = el("option", null, "No stops scheduled yet"); o.value = ""; stop.appendChild(o);
     }
+    // Rebuilding the options must not reset a choice the visitor already made.
+    var has = function (sel, val) { return Array.prototype.some.call(sel.options, function (o) { return o.value === val; }); };
+    if (keepPiece && has(piece, keepPiece)) piece.value = keepPiece;
+    if (keepStop && has(stop, keepStop)) stop.value = keepStop;
     if (btn) btn.disabled = !ev.events.length;
     if (note) {
       if (!ev.events.length) { note.hidden = false; note.textContent = "No stops are scheduled right now. New dates are coming soon."; }
@@ -350,10 +355,9 @@
     var t = setTimeout(function () { if (ctl) ctl.abort(); }, 9000);
     return fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
-        clearTimeout(t);
         if (!r.ok) throw new Error(r.status);
         var fromCache = r.headers.get("x-season-source") === "cache";
-        return r.json().then(function (json) { return { json: json, fromCache: fromCache }; });
+        return r.json().then(function (json) { clearTimeout(t); return { json: json, fromCache: fromCache }; });
       })
       .catch(function (err) { clearTimeout(t); throw err; });
   }
@@ -364,18 +368,30 @@
     "https://raw.githubusercontent.com/JaySteelJewelry/jaysteel-market-logistics-app/main/data/events.json",
     "https://jaysteeljewelry.github.io/jaysteel-market-logistics-app/data/events.json",
   ];
+  var APPROVED = [
+    "/data/approved_events.json",
+    "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json",
+  ];
+
+  function loadFrom(urls) {
+    return urls.reduce(function (p, url) {
+      return p.catch(function () { return getJSON(url); });
+    }, Promise.reject(new Error("start")));
+  }
+
+  var seasonGen = 0;
 
   /** Fetch, validate, filter, render. Also the retry path for coming back online. */
   function loadSeason() {
-    var approvedP = getJSON("/data/approved_events.json").catch(function () { return { json: { ids: [] }, fromCache: false }; });
-    var eventsP = SOURCES.reduce(function (p, url) {
-      return p.catch(function () { return getJSON(url); });
-    }, Promise.reject(new Error("start")));
+    var gen = ++seasonGen;
+    var approvedP = loadFrom(APPROVED).then(function (r) { return r.json; }).catch(function () { return { ids: [] }; });
+    var eventsP = loadFrom(SOURCES);
 
     return Promise.all([eventsP, approvedP]).then(function (v) {
+      if (gen !== seasonGen) return;   // a newer load owns the screen
       var feed = v[0], usable = core.usableEvents(feed.json);
-      var list = core.pickEvents(usable, null, v[1].json);
-      var past = core.pickPast(usable, null, v[1].json, 0);
+      var list = core.pickEvents(usable, null, v[1]);
+      var past = core.pickPast(usable, null, v[1], 0);
       ev.events = list; ev.next = list[0] || null;
       ev.past = past.slice(0, 6); ev.pastTotal = past.length;
       renderNext(); renderSeason(); renderMine(); renderBring();
@@ -383,6 +399,7 @@
       if (feed.fromCache) showFreshness("cached");
       else { storeSyncedAt(new Date().toISOString()); showFreshness("fresh"); }
     }).catch(function () {
+      if (gen !== seasonGen) return;
       renderNext(); renderSeason(); renderMine(); renderBring();
       showFreshness(readSyncedAt() ? "cached" : "failed");
     });

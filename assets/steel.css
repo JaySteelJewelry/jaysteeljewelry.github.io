@@ -120,7 +120,7 @@ html[data-theme="light"]{
   --st-text:#171512;--st-muted:#625A4E;--st-faint:#8A8173;
   --st-accent:#88601C;--st-accent-2:#3B5568;--st-accent-3:#2F6C61;--st-warm:#A85F2B;
   --st-hover:#6D4C14;--st-on:#FFFFFF;
-  --st-grad:linear-gradient(135deg,#8A601A 0%,#A97C2E 55%,#C7A15B 100%);
+  --st-grad:linear-gradient(135deg,#6A4510 0%,#7D5316 55%,#8B5F1A 100%);
   --st-grad-soft:linear-gradient(135deg,rgba(136,96,28,.1),rgba(59,85,104,.06));
   --st-ring:0 0 0 3px rgba(136,96,28,.24);
   --st-shadow:0 1px 2px rgba(30,22,10,.07),0 16px 40px rgba(30,22,10,.1);

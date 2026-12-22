@@ -39,6 +39,10 @@ test("collection page renders all six pieces statically, with filters, reels, ca
     assert.match(page, new RegExp(`src="${p.video}"`), p.id + " video");
     assert.match(page, new RegExp(p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), p.id + " name on page");
   }
+  // The static cards and data/collection.json are one list: this guard fails if either side drifts.
+  const ids = [...page.matchAll(/<article[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, collection.pieces.map((p) => p.id), "static cards match the collection source, in order");
+  assert.match(rd("assets/catalog.js"), /closest\("li"\)/, "a filtered card hides its grid slot");
   // All cards visible without JavaScript; the filter bar is enabled by catalog.js only.
   assert.match(page, /<div class="filters" id="piece-filters"[^>]*hidden>/);
   assert.match(rd("assets/catalog.js"), /bar\.hidden = false/);
@@ -156,6 +160,30 @@ test("markets helpers: maps search uses venue + city, countdown counts days, sea
   assert.deepEqual(view.past, []);
   assert.equal(view.updated, "2026-11-09");
   assert.match(markets.buildICS(e), /^BEGIN:VCALENDAR\r\n/);
+});
+
+test("season views stay honest when a feed fails, an order changes, or the clock moves", () => {
+  const mk = rd("assets/markets.js"), home = rd("assets/home.js"), links = rd("links/links.js"), circuit = rd("circuit/app.js"), catalog = rd("assets/catalog.js");
+  for (const [name, src] of [["markets", mk], ["home", home], ["links", links], ["circuit", circuit]]) {
+    assert.match(src, /raw\.githubusercontent\.com\/JaySteelJewelry\/jaysteeljewelry\.github\.io\/main\/data\/approved_events\.json/, name + ": approvals fall back to the remote copy");
+  }
+  assert.match(mk, /renderUnavailable/, "markets replaces its loading rows when the feed fails");
+  assert.match(mk, /setInterval\(/, "markets repaints as the clock moves");
+  assert.match(home, /renderFeedError/, "home shows a load error instead of the off-season");
+  assert.match(links, /function failed\(/, "links shows a load error instead of the off-season");
+  assert.match(circuit, /gen !== seasonGen/, "the Circuit ignores a stale season response");
+  assert.match(circuit, /keepPiece/, "the Circuit keeps a selected piece when options rebuild");
+  assert.match(catalog, /closest\("li"\)/, "a filtered card hides its grid slot");
+  // Light-theme primary buttons: white text on every gold stop and on hover keeps 4.5:1 contrast.
+  const lightGrad = rd("assets/steel.css").match(/html\[data-theme="light"\]\{[\s\S]*?--st-grad:linear-gradient\(135deg,([^)]+)\)/);
+  assert.ok(lightGrad, "light theme gradient exists");
+  const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  for (const stop of lightGrad[1].split(",").map((s) => s.trim().split(/\s+/)[0])) {
+    const ratio = 1.05 / (lum(stop) + 0.05);
+    assert.ok(ratio >= 4.5, `white on light-theme ${stop} is ${ratio.toFixed(2)}:1`);
+    const up = "#" + [1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(stop.slice(i, i + 2), 16) * 1.06)).toString(16).padStart(2, "0")).join("");
+    assert.ok(1.05 / (lum(up) + 0.05) >= 4.5, `white on hover ${stop} stays at 4.5:1`);
+  }
 });
 
 test("new pages: CSP, theme and asset references are self-hosted", () => {

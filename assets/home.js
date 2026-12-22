@@ -124,6 +124,18 @@
     box.appendChild(renderRecap(past));
   }
 
+  /* A failed feed must not look like an off-season: say the season could not load and offer a way to ask. */
+  function renderFeedError(box) {
+    box.textContent = ""; box.setAttribute("aria-busy", "false"); box.className = "offseason";
+    box.appendChild(el("p", "eyebrow", "Season update"));
+    box.appendChild(el("h3", "offseason__title", "We couldn't load the season just now."));
+    box.appendChild(el("p", "offseason__copy", "Check your connection and try again, or email jaysteeljewelry@gmail.com and we'll send the latest dates."));
+    var acts = el("div", "offseason__actions");
+    var mail = el("a", "btn btn--gold"); mail.href = "mailto:jaysteeljewelry@gmail.com"; mail.textContent = "Email us for dates";
+    var ig = el("a", "btn btn--line"); ig.href = IG; ig.target = "_blank"; ig.rel = "noopener noreferrer"; ig.textContent = "Check Instagram";
+    acts.appendChild(mail); acts.appendChild(ig); box.appendChild(acts);
+  }
+
   function renderMarket(box, list, past) {
     var e = list[0];
     if (!e) { renderOffseason(box, past || []); return; }
@@ -184,7 +196,7 @@
 
   var yr = document.getElementById("yr"); if (yr) yr.textContent = String(new Date().getFullYear());
   var nm = document.getElementById("nm"), lp = document.getElementById("lp");
-  if (!root.fetch) { if (nm) renderOffseason(nm, []); if (lp) renderFollow(lp); return; }
+  if (!root.fetch) { if (nm) renderFeedError(nm); if (lp) renderFollow(lp); return; }
   if (nm) Promise.all([getJSON(EVENTS), getJSON(APPROVED).catch(function () { return []; })])
     .then(function (v) {
       // Both helpers receive validated events; pickEvents keeps the days ahead, pickPast the season behind.
@@ -192,6 +204,6 @@
       var next = core.pickEvents(usable, null, v[1]);
       var past = core.pickPast(usable, null, v[1], 0);
       renderMarket(nm, next, past);
-    }).catch(function () { renderOffseason(nm, []); });
+    }).catch(function () { renderFeedError(nm); });
   if (lp) getJSON(LATEST).then(function (d) { renderPost(lp, d); }).catch(function () { renderFollow(lp); });
 })(typeof window !== "undefined" ? window : globalThis);
