@@ -18,17 +18,27 @@
      node scripts/smoke.mjs
      SMOKE_ORIGIN=https://your-project.vercel.app node scripts/smoke.mjs
    Read-only GETs, no dependencies, no credentials. Pages can take ~40 s to publish, so a failed
-   check is retried a few times before the run is allowed to fail. */
+   check is retried a few times before the run is allowed to fail.
+
+   The checks are exported (`check`, `originFromEnv`) so test/smoke.test.mjs can run them offline
+   against a fake fetch; running this file directly still runs the live check and exits. */
 
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { WARN_DAYS, ageDays, feedAsOf, seasonAsOf, stopsInIcs, todayET } from "./freshness.mjs";
 
 // The same market rules and calendar builders the pages and /season.ics use, so the live copy is judged
 // against the live feed rather than against whatever this checkout happens to contain.
 const core = createRequire(import.meta.url)("../assets/events-core.js");
 
-const ORIGIN = (process.env.SMOKE_ORIGIN || "https://jaysteeljewelry.github.io").replace(/\/+$/, "");
+const PRODUCTION_ORIGIN = "https://jaysteeljewelry.github.io";
+
+/** The origin to test: SMOKE_ORIGIN (a local or preview host) when set, else the live site. */
+export function originFromEnv(env = process.env) {
+  return (env.SMOKE_ORIGIN || PRODUCTION_ORIGIN).replace(/\/+$/, "");
+}
+const ORIGIN = originFromEnv(process.env);
 const TRIES = Number(process.env.SMOKE_TRIES || 8);
 const WAIT_MS = Number(process.env.SMOKE_WAIT_MS || 15000);
 // Always published, never hideable in Studio. Every other public page is checked through the live sitemap.
@@ -36,16 +46,12 @@ const PAGES = ["/", "/404.html"];
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// Warnings, not failures: they describe an old season, not a broken deploy. Deduped across retries.
-const notes = [];
-const note = (message) => { if (!notes.includes(message)) notes.push(message); };
-
-async function get(path) {
-  const res = await fetch(ORIGIN + path, { redirect: "follow", headers: { "cache-control": "no-cache" } });
-  return { status: res.status, type: res.headers.get("content-type") || "", body: await res.text() };
-}
-
-async function check() {
+/** One smoke pass. `origin` and `fetchImpl` can be replaced so tests run offline. */
+export async function check({ origin = ORIGIN, fetchImpl = fetch, note = () => {} } = {}) {
+  const get = async (path) => {
+    const res = await fetchImpl(origin + path, { redirect: "follow", headers: { "cache-control": "no-cache" } });
+    return { status: res.status, type: res.headers.get("content-type") || "", body: await res.text() };
+  };
   const bad = [];
   const pages = {};
   let liveFeedDay = "";
@@ -78,7 +84,7 @@ async function check() {
       try { u = new URL(loc); } catch { bad.push(`/sitemap.xml has an invalid <loc>: ${loc}`); continue; }
       if (SITE && u.origin !== SITE) { bad.push(`/sitemap.xml lists ${loc}, outside the site origin ${SITE}`); continue; }
       if (u.pathname === "/") listsLanding = true;
-      if (u.pathname.startsWith("/links/")) listedLinks.push(loc);
+      if (u.pathname.startsWith("/links/")) { listedLinks.push(loc); continue; }
       if (!PAGES.includes(u.pathname)) await checkPage(u.pathname);
     }
     if (!listsLanding) bad.push("/sitemap.xml does not list the landing page");
@@ -161,24 +167,29 @@ async function check() {
   return bad;
 }
 
-for (let attempt = 1; attempt <= TRIES; attempt++) {
-  let bad;
-  try { bad = await check(); } catch (e) { bad = ["request failed: " + e.message]; }
-  if (!bad.length) {
-    console.log(`live site OK — ${ORIGIN}`);
-    for (const n of notes) {
-      console.log(`  ⚠ ${n}`);
-      if (process.env.GITHUB_ACTIONS) console.log(`::warning::${n}`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Warnings, not failures: they describe an old season, not a broken deploy. Deduped across retries.
+  const notes = [];
+  const note = (message) => { if (!notes.includes(message)) notes.push(message); };
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    let bad;
+    try { bad = await check({ note }); } catch (e) { bad = ["request failed: " + e.message]; }
+    if (!bad.length) {
+      console.log(`live site OK — ${ORIGIN}`);
+      for (const n of notes) {
+        console.log(`  ⚠ ${n}`);
+        if (process.env.GITHUB_ACTIONS) console.log(`::warning::${n}`);
+      }
+      if (!notes.length) console.log(`  fresh: the feed and the calendar are both under ${WARN_DAYS} days old`);
+      process.exit(0);
     }
-    if (!notes.length) console.log(`  fresh: the feed and the calendar are both under ${WARN_DAYS} days old`);
-    process.exit(0);
+    if (attempt === TRIES) {
+      console.error(`live site FAILED — ${ORIGIN}`);
+      for (const b of bad) console.error("  · " + b);
+      process.exit(1);
+    }
+    console.log(`attempt ${attempt}/${TRIES}: ${bad.length} problem(s), retrying in ${WAIT_MS / 1000}s`);
+    for (const b of bad) console.log("  · " + b);
+    await sleep(WAIT_MS);
   }
-  if (attempt === TRIES) {
-    console.error(`live site FAILED — ${ORIGIN}`);
-    for (const b of bad) console.error("  · " + b);
-    process.exit(1);
-  }
-  console.log(`attempt ${attempt}/${TRIES}: ${bad.length} problem(s), retrying in ${WAIT_MS / 1000}s`);
-  for (const b of bad) console.log("  · " + b);
-  await sleep(WAIT_MS);
 }
