@@ -1,13 +1,13 @@
 // node --test test/circuit.test.mjs — The Circuit app: countdown maths, privacy, PWA shell.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { rd, has, docs, renderAll, allVisible, clone, R } from "./helpers.mjs";
 
-const R = new URL("..", import.meta.url).pathname;
-const rd = (f) => readFileSync(R + f, "utf8");
 const app = createRequire(import.meta.url)(R + "circuit/app.js");
-const html = rd("circuit/index.html");
+const out = renderAll();
+const html = out["circuit/index.html"];
+const PAGES = ["index.html", "collection/index.html", "markets/index.html", "circuit/index.html", "privacy/index.html", "shop/index.html", "404.html"];
 
 const NOW = { date: "2026-12-10", time: "09:30" };
 const EVENT = {
@@ -72,7 +72,7 @@ test("the page is a strict-CSP app shell with no inline script", () => {
   // The shared rules module must load before the app that uses it.
   assert.ok(html.indexOf("/assets/events-core.js") < html.indexOf("app.js"), "events-core first");
   for (const f of ["circuit/index.html", "circuit/circuit.css", "circuit/app.js", "circuit/sw.js", "circuit/manifest.webmanifest"]) {
-    assert.ok(existsSync(R + f), "missing " + f);
+    assert.ok(has(f), "missing " + f);
   }
 });
 
@@ -82,7 +82,7 @@ test("the manifest is installable and its icons exist", () => {
   assert.equal(m.scope, "/circuit/");
   assert.equal(m.display, "standalone");
   assert.ok(m.icons.length >= 2);
-  for (const icon of m.icons) assert.ok(existsSync(R + icon.src.slice(1)), "missing icon " + icon.src);
+  for (const icon of m.icons) assert.ok(has(icon.src.slice(1)), "missing icon " + icon.src);
 });
 
 test("the service worker pre-caches the shell and keeps market data network-first", () => {
@@ -101,11 +101,24 @@ test("the service worker pre-caches the shell and keeps market data network-firs
 });
 
 test("the app is reachable from the site menu without turning into a second site map", () => {
-  for (const page of ["index.html", "collection/index.html", "markets/index.html", "privacy/index.html", "links/index.html", "shop/index.html", "404.html"]) {
-    const h = rd(page);
-    assert.equal((h.match(/href="\/circuit\/"/g) || []).length, 1, page + ": one Circuit link");
-    assert.equal((h.match(/id="smenu"/g) || []).length, 1, page + ": one menu");
+  for (const f of PAGES) {
+    if (f === "circuit/index.html") continue; // the app itself has no site menu
+    const h = out[f];
+    const menu = h.slice(h.indexOf('<nav class="smenu"'), h.indexOf("</nav>", h.indexOf('<nav class="smenu"')));
+    assert.equal((menu.match(/href="\/circuit\/"/g) || []).length, 1, f + ": one Circuit entry in the menu");
+    assert.equal((h.match(/id="smenu"/g) || []).length, 1, f + ": one menu");
+    const body = h.slice(h.indexOf("<main"), h.indexOf("</main>"));
+    assert.ok(!body.includes('href="/circuit/"'), f + ": the page body does not repeat the Circuit link");
   }
+  // The app's own header links follow page visibility.
+  assert.match(rd("circuit/app.js"), /querySelector\('\.bar__links a\[href="\/markets\/"\]'\)/);
+  assert.match(rd("circuit/app.js"), /querySelector\('\.bar__links a\[href="\/collection\/"\]'\)/);
+  const c = allVisible(docs().content);
+  c.pages.collection.published = false; c.pages.collection.menu = false;
+  c.pages.markets.published = false; c.pages.markets.menu = false;
+  c.pages.circuit.published = true;
+  const r = renderAll({ content: c })["circuit/index.html"];
+  assert.ok(!r.includes('href="/collection/"') && !r.includes('href="/markets/"'), "header links drop unpublished pages");
 });
 
 test("off-season and the collection lookbook ship in the Circuit, not the retired shop feed", () => {
@@ -121,6 +134,10 @@ test("off-season and the collection lookbook ship in the Circuit, not the retire
   assert.match(html, /id="season-title"/);
   assert.match(html, /href="\/collection\/"/);
   assert.match(html, /href="\/markets\/"/);
+  // Footer no longer sends people to /links/; Home, Privacy (while published) and email remain.
+  assert.ok(!html.includes("/links/"));
+  assert.match(html, /href="\/"[^>]*>Home</);
+  assert.match(html, /href="\/privacy\/"/);
 });
 
 test("scrolling stays cheap: the marquee is composited and pauses, offscreen sections are skipped", () => {

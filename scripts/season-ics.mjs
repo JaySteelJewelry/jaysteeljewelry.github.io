@@ -5,7 +5,7 @@
 
    The whole season is listed, not just the days still ahead: a calendar ignores what is already past,
    and this way the file depends only on the feed — a paused cron can make it old, never wrong.
-   Each event links to /links/ (not to this file, which a subscriber already has) and carries a
+   Each event links to the landing page at / (not to this file, which a subscriber already has) and carries a
    display reminder at 19:00 the evening before, so the subscription tells people about a stop.
    Regenerate by hand:  npm run season:ics */
 import { readFileSync, writeFileSync } from "node:fs";

@@ -21,6 +21,7 @@ export async function handleAdminPublish(req, env = process.env) {
     ok: true,
     mode: result.mode,
     changed: result.changed,
+    removed: result.removed || [],
     message: result.message,
     commit: result.commit || null,
     url: result.url || null,

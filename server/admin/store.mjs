@@ -3,7 +3,7 @@
  * `node server/dev.mjs`) or the GitHub repo (`GITHUB_CONTENT_TOKEN`) through the Git Data API, so a
  * publish is one atomic commit on the content branch. GitHub Pages then serves the new files.
  */
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, rmdirSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 
 const SAFE_PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
@@ -51,12 +51,24 @@ function localStore(rootDir) {
       return out;
     },
     async writeFiles(files) {
+      const written = [], removed = [];
       for (const [rel, value] of Object.entries(files)) {
         const p = abs(rel);
+        if (value === null) {
+          // Unpublished page: delete the public file (a missing file is not an error).
+          rmSync(p, { force: true });
+          removed.push(rel);
+          try {
+            const dir = dirname(p);
+            if (dir !== root && readdirSync(dir).length === 0) rmdirSync(dir);
+          } catch { /* keep the folder if anything else is in it */ }
+          continue;
+        }
         mkdirSync(dirname(p), { recursive: true });
         writeFileSync(p, value);
+        written.push(rel);
       }
-      return { written: Object.keys(files) };
+      return { written, removed };
     },
   };
 }
@@ -123,7 +135,7 @@ function githubStore({ token, repo, branch, fetchImpl }) {
     },
     async writeFiles(files, message) {
       const entries = Object.entries(files);
-      if (!entries.length) return { written: [] };
+      if (!entries.length) return { written: [], removed: [] };
       const ref = await gh("GET", refPath);
       const baseCommit = ref.object && ref.object.sha;
       if (!baseCommit) {
@@ -132,9 +144,15 @@ function githubStore({ token, repo, branch, fetchImpl }) {
         throw err;
       }
       const commit = await gh("GET", `/git/commits/${baseCommit}`);
-      const tree = [];
+      const tree = [], removed = [];
       for (const [rel, value] of entries) {
         checkPath(rel);
+        if (value === null) {
+          // sha: null removes the path in the new tree (unpublished page).
+          tree.push({ path: rel, mode: "100644", type: "blob", sha: null });
+          removed.push(rel);
+          continue;
+        }
         const buf = Buffer.isBuffer(value) ? value : Buffer.from(String(value), "utf8");
         const blob = await gh("POST", "/git/blobs", { content: buf.toString("base64"), encoding: "base64" });
         tree.push({ path: rel, mode: "100644", type: "blob", sha: blob.sha });
@@ -152,7 +170,7 @@ function githubStore({ token, repo, branch, fetchImpl }) {
         }
         throw e;
       }
-      return { written: entries.map(([p]) => p), commit: newCommit.sha, url: `https://github.com/${repo}/commit/${newCommit.sha}` };
+      return { written: entries.filter(([, v]) => v !== null).map(([p]) => p), removed, commit: newCommit.sha, url: `https://github.com/${repo}/commit/${newCommit.sha}` };
     },
   };
 }

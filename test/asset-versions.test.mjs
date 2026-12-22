@@ -19,7 +19,8 @@ test("the sitemap lists the indexable pages and robots.txt points at it", () => 
   assert.match(sm, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
 
   const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.ok(locs.length >= 3, "the home page, /links/ and the Circuit");
+  assert.ok(locs.length >= 1, "at least the landing page");
+  assert.ok(!locs.some((l) => l.includes("/links/")), "/links/ is never listed");
   assert.ok(locs.includes("https://jaysteeljewelry.github.io/"));
 
   const robots = rd("robots.txt");

@@ -205,11 +205,11 @@
     ["pages", "Pages"], ["collection", "Collection"], ["events", "Market season"], ["latest", "Latest post"], ["site", "Site & socials"]
   ];
   var NOTES = {
-    pages: "Edit any page of the site. Text fields accept **bold**, *italic* and [link text](/path). Nothing changes on the live site until you press Publish changes.",
-    collection: "Each piece becomes a card on /collection/; featured pieces fill the home page rail first. Posters are JPG and reels are MP4, up to 2.5 MB each. No prices ever appear — the shop stays offline.",
+    pages: "Edit any page of the site. Visibility: Published puts the page on the live site; untick it to unpublish the page (its address returns 404 and every link to it is hidden). Show in menu controls the hamburger menu, top bar and footer. Home and the 404 page must stay published. Text fields accept **bold**, *italic* and [link text](/path). Nothing changes on the live site until you press Publish changes.",
+    collection: "Each piece becomes a card on /collection/ in this order. Posters are JPG and reels are MP4, up to 2.5 MB each. No prices ever appear — the shop stays offline.",
     events: "A stop is public only when its status is booked, approved, confirmed or accepted AND it is paid — or when you tick Approved below. Venue and city only: never a street address.",
-    latest: "The card on the home page for the newest social post. Turn it off to show the Follow on Instagram card instead.",
-    site: "Shared across the site: contact email, footer lines, calendar wording and social links."
+    latest: "The newest social post is saved here for later. The landing page at / shows the link tiles, not a post card, so nothing here is on the public site right now.",
+    site: "Shared across the site: contact email, footer lines, calendar wording and social links. The landing tick puts a network's icon tile on the home page at /."
   };
   function renderTabs() {
     var nav = $("#tabs");
@@ -245,7 +245,50 @@
   }
 
   /* ---------- Pages tab ---------- */
-  var PAGE_NAMES = { home: "Home", collection: "The Collection", markets: "Markets", links: "Links & socials", privacy: "Privacy & accessibility", shop: "Shop (coming soon)", notfound: "404 page" };
+  var PAGE_NAMES = { home: "Home (landing page)", collection: "The Collection", markets: "Markets", circuit: "The Circuit (stand-alone app)", privacy: "Privacy & accessibility", shop: "Shop (coming soon)", notfound: "404 page" };
+  var MENUABLE_PAGES = ["collection", "markets", "circuit"];
+  var LOCKED_PUBLISHED = ["home", "notfound"];
+  function visibilitySet(page, pageKey) {
+    var set = h("fieldset", { class: "st-set" }, h("legend", { text: "Visibility" }));
+    var locked = LOCKED_PUBLISHED.indexOf(pageKey) >= 0;
+    var canMenu = MENUABLE_PAGES.indexOf(pageKey) >= 0;
+    var pub = h("input", { type: "checkbox", disabled: locked });
+    var men = h("input", { type: "checkbox" });
+    var pubHint = h("p", { class: "st-field__hint" });
+    var menHint = h("p", { class: "st-field__hint" });
+    function sync() {
+      pub.checked = page.published !== false;
+      men.checked = canMenu && page.published !== false && page.menu === true;
+      men.disabled = !canMenu || page.published === false;
+      pubHint.textContent = locked
+        ? (pageKey === "home" ? "The landing page at / must stay published." : "The 404 page must stay published.")
+        : page.published === false
+          ? "Unpublished: the public page file is deleted, its address returns 404 and every link to it is hidden. The page is saved here and can be published again at any time."
+          : "Published: the page is live at its address.";
+      menHint.textContent = !canMenu
+        ? "Only Collection, Markets and The Circuit can appear in the menu."
+        : page.published === false
+          ? "Publish the page first to show it in the menu."
+          : "Shows the page in the hamburger menu, top bar and footer links.";
+    }
+    pub.addEventListener("change", function () {
+      if (locked) { pub.checked = true; return; }
+      page.published = pub.checked;
+      if (!page.published && "menu" in page) page.menu = false;
+      markDirty(); sync();
+    });
+    men.addEventListener("change", function () {
+      if (!canMenu) { men.checked = false; return; }
+      page.menu = men.checked;
+      markDirty(); sync();
+    });
+    sync();
+    set.appendChild(h("label", { class: "st-check" }, [pub, h("span", { text: "Published — visible to customers" })]));
+    set.appendChild(pubHint);
+    set.appendChild(h("label", { class: "st-check" }, [men, h("span", { text: "Show in menu" })]));
+    set.appendChild(menHint);
+    return set;
+  }
   function renderPages(panel) {
     var pages = S.data.content.pages;
     var keys = Object.keys(pages);
@@ -256,12 +299,12 @@
     panel.appendChild(h("div", { class: "st-set" }, picker));
 
     var page = pages[S.page];
+    panel.appendChild(visibilitySet(page, S.page));
     Object.keys(page).forEach(function (key) {
+      if (key === "published" || key === "menu") return;
       var val = page[key];
       if (key === "meta") return panel.appendChild(metaSet(page, key, val));
-      if (key === "faq") return panel.appendChild(faqSet(page, key, val));
       if (Array.isArray(val)) {
-        if (key === "metals") return panel.appendChild(metalsSet(page, key));
         if (key === "perks") return panel.appendChild(perksSet(page, key));
         return;
       }
@@ -284,44 +327,6 @@
       grid.appendChild(field(obj, k, labelFor(k), { area: isLongField(k, obj[k]), wide: isLongField(k, obj[k]), rows: Math.min(8, Math.max(3, Math.ceil(obj[k].length / 90))) }));
     });
     set.appendChild(grid);
-    return set;
-  }
-  function faqSet(page, key, faq) {
-    var set = h("fieldset", { class: "st-set" }, h("legend", { text: "FAQ" }));
-    var grid = h("div", { class: "st-grid" });
-    grid.appendChild(field(faq, "eyebrow", labelFor("eyebrow")));
-    grid.appendChild(field(faq, "title", labelFor("title")));
-    set.appendChild(grid);
-    faq.items.forEach(function (it, i) {
-      var sub = h("div", { class: "st-sub" });
-      sub.appendChild(h("div", { class: "st-sub__head" },
-        h("span", { text: "Question " + (i + 1) }),
-        h("button", { class: "st-btn st-btn--sm st-btn--danger", type: "button", text: "Remove", onclick: function () { faq.items.splice(i, 1); markDirty(); render(); } })
-      ));
-      var g = h("div", { class: "st-grid" });
-      g.appendChild(field(it, "q", "Question", { wide: true }));
-      g.appendChild(field(it, "a", "Answer", { area: true, wide: true, rows: 3 }));
-      sub.appendChild(g);
-      set.appendChild(sub);
-    });
-    set.appendChild(h("button", { class: "st-btn st-btn--sm", type: "button", text: "Add question", onclick: function () { faq.items.push({ q: "New question", a: "Answer." }); markDirty(); render(); } }));
-    return set;
-  }
-  function metalsSet(page, key) {
-    var set = h("fieldset", { class: "st-set" }, h("legend", { text: "Materials — the numbered list" }));
-    page[key].forEach(function (m, i) {
-      var sub = h("div", { class: "st-sub" });
-      sub.appendChild(h("div", { class: "st-sub__head" },
-        h("span", { text: "Material " + (i + 1) }),
-        h("button", { class: "st-btn st-btn--sm st-btn--danger", type: "button", text: "Remove", onclick: function () { page[key].splice(i, 1); markDirty(); render(); } })
-      ));
-      var g = h("div", { class: "st-grid" });
-      g.appendChild(field(m, "title", "Name", { wide: true }));
-      g.appendChild(field(m, "text", "One-line description", { area: true, wide: true, rows: 2 }));
-      sub.appendChild(g);
-      set.appendChild(sub);
-    });
-    set.appendChild(h("button", { class: "st-btn st-btn--sm", type: "button", text: "Add material", onclick: function () { page[key].push({ title: "New material", text: "One-line description." }); markDirty(); render(); } }));
     return set;
   }
   function perksSet(page, key) {
@@ -580,7 +585,7 @@
     });
     body.appendChild(h("div", { class: "st-row" },
       h("label", { class: "st-check" }, [paid, h("span", { text: "Paid / booked with the market" })]),
-      h("label", { class: "st-check" }, [allow, h("span", { text: "Approved (always shown on /links/ + socials)" })]),
+      h("label", { class: "st-check" }, [allow, h("span", { text: "Approved (always shown on the home page + calendar)" })]),
       h("button", {
         class: "st-btn st-btn--sm st-btn--danger", type: "button", text: "Delete stop", onclick: function () {
           if (!confirm("Delete “" + (e.name || e.id) + "” from the season?")) return;
@@ -607,7 +612,7 @@
       else wrap.latest = null;
       markDirty(); render();
     });
-    set.appendChild(h("label", { class: "st-check" }, [toggle, h("span", { text: "Show the latest post card (off = Follow on Instagram card)" })]));
+    set.appendChild(h("label", { class: "st-check" }, [toggle, h("span", { text: "Keep a latest post on file (not shown on the public site right now)" })]));
     if (!on) {
       set.appendChild(h("p", { class: "st-field__hint", text: "No post is showing right now. Turn the card on when there is a new post to promote; remember to turn it off or refresh it when it gets old (the freshness check warns after 14 days)." }));
       panel.appendChild(set);
@@ -668,16 +673,16 @@
     panel.appendChild(cal);
 
     var soc = h("fieldset", { class: "st-set" }, h("legend", { text: "Social links" }));
-    soc.appendChild(h("p", { class: "st-field__hint", text: "Footer tick = listed in the footer of every page. Links page tick = icon tile on /links/. Leave the URL blank to hide a network. Icons exist for Instagram, TikTok, Facebook, Threads, X, Pinterest and YouTube." }));
+    soc.appendChild(h("p", { class: "st-field__hint", text: "Footer tick = listed in the footer of every page. Landing tick = icon tile on the home page at /. Leave the URL blank to hide a network. Icons exist for Instagram, TikTok, Facebook, Threads, X, Pinterest and YouTube." }));
     site.socials.forEach(function (s) {
       var sub = h("div", { class: "st-sub" });
       sub.appendChild(h("div", { class: "st-sub__head" }, h("span", { text: s.label || s.id }), h("span", { class: "st-badge", text: s.id })));
       var sg = h("div", { class: "st-grid" });
       sg.appendChild(field(s, "label", "Name"));
       sg.appendChild(field(s, "url", "URL", { type: "url", placeholder: "Paste the full https link" }));
-      sg.appendChild(field(s, "aria", "Screen-reader label (/links/ tile)", { wide: true }));
+      sg.appendChild(field(s, "aria", "Screen-reader label (landing tile)", { wide: true }));
       sub.appendChild(sg);
-      sub.appendChild(h("div", { class: "st-row" }, checkField(s, "footer", "Show in footer"), checkField(s, "links", "Show on Links page")));
+      sub.appendChild(h("div", { class: "st-row" }, checkField(s, "footer", "Show in footer"), checkField(s, "landing", "Show on landing page")));
       soc.appendChild(sub);
     });
     panel.appendChild(soc);
@@ -691,7 +696,7 @@
     api("/api/admin/publish", { method: "POST", body: doc() }).then(function (res) {
       S.busy = false;
       showErrors([]);
-      var msg = res.changed && res.changed.length ? "Published " + res.changed.length + " file" + (res.changed.length === 1 ? "" : "s") + "." : (res.message || "Nothing changed.");
+      var msg = res.changed && res.changed.length ? "Published " + res.changed.length + " file" + (res.changed.length === 1 ? "" : "s") + "." + (res.removed && res.removed.length ? " " + res.removed.length + " page file" + (res.removed.length === 1 ? "" : "s") + " removed from the live site." : "") : (res.message || "Nothing changed.");
       toast(msg + (res.url ? " Commit " + String(res.commit).slice(0, 7) + " — the live site updates in a moment." : ""), "good");
       return loadState();
     }).catch(function (e) {

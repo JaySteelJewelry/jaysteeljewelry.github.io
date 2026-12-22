@@ -1,12 +1,14 @@
 /**
- * The Studio renderer: data/content.json (+ collection, events, allowlist, latest post) -> the
- * committed public files.
+ * The Studio renderer: page templates (server/content/templates/) + data/content.json (+ collection,
+ * events, allowlist, latest post) -> the committed public files.
  *
  * Single-value fields are `<!--ed:path.to.value-->…<!--/ed:path.to.value-->` regions inside the
- * committed pages; repeated blocks are `<!--ed-loop:name-->…<!--/ed-loop:name-->` regions rendered by
- * server/content/partials.mjs. Everything in a region is generated from data, so a committed page
- * must always equal renderSite() of the committed data (test/admin.test.mjs enforces that). Page
- * structure, CSP, scripts, head links and `?v=` hashes are outside the regions and never touched.
+ * templates; repeated blocks are `<!--ed-loop:name-->…<!--/ed-loop:name-->` regions rendered by
+ * server/content/partials.mjs; `<!--ed-if:pub:key-->…<!--/ed-if:pub:key-->` drops a block when that
+ * page is unpublished. Everything in a region is generated from data, so a committed public page must
+ * always equal renderSite() of the committed data (test/admin.test.mjs enforces that). An unpublished
+ * page renders to `null`: Studio deletes the public file, so its URL 404s until it is published again.
+ * Page structure, CSP, scripts, head links and `?v=` hashes sit outside the regions and are never touched.
  */
 import { renderInline, renderPlain, lookup, escapeHtml } from "./inline.mjs";
 import { LOOPS } from "./partials.mjs";
@@ -16,13 +18,25 @@ export const PAGE_FILES = {
   home: "index.html",
   collection: "collection/index.html",
   markets: "markets/index.html",
-  links: "links/index.html",
+  circuit: "circuit/index.html",
   privacy: "privacy/index.html",
   shop: "shop/index.html",
   notfound: "404.html",
 };
 
-export const PAGES = [...Object.values(PAGE_FILES), "circuit/index.html"];
+/** Where the editable source of each public page lives. Never deleted when a page is unpublished. */
+export const PAGE_TEMPLATES = {
+  "index.html": "server/content/templates/index.html",
+  "collection/index.html": "server/content/templates/collection/index.html",
+  "markets/index.html": "server/content/templates/markets/index.html",
+  "circuit/index.html": "server/content/templates/circuit/index.html",
+  "privacy/index.html": "server/content/templates/privacy/index.html",
+  "shop/index.html": "server/content/templates/shop/index.html",
+  "404.html": "server/content/templates/404.html",
+};
+
+export const PAGES = [...Object.values(PAGE_FILES)];
+export const TEMPLATES = Object.values(PAGE_TEMPLATES);
 
 export const DATA_FILES = [
   "data/content.json",
@@ -38,10 +52,26 @@ export const MANAGED_FILES = [...PAGES, ...DATA_FILES];
 
 const ED_RE = /<!--ed:([A-Za-z0-9_.]+)-->[\s\S]*?<!--\/ed:\1-->/g;
 const LOOP_RE = /<!--ed-loop:([a-z0-9-]+)-->[\s\S]*?<!--\/ed-loop:\1-->/g;
+const IF_RE = /<!--ed-if:([a-z0-9:-]+)-->([\s\S]*?)<!--\/ed-if:\1-->/g;
 
-/** Apply `<!--ed:key-->` and `<!--ed-loop:name-->` regions. Unknown keys throw, so a typo cannot ship. */
+/** Drop `<!--ed-if:pub:key-->` blocks whose page is unpublished; strip the markers otherwise. */
+function applyIfs(html, content) {
+  const opens = (html.match(/<!--ed-if:[a-z0-9:-]+-->/g) || []).length;
+  const closes = (html.match(/<!--\/ed-if:[a-z0-9:-]+-->/g) || []).length;
+  if (opens !== closes) throw new Error("unbalanced edit region marker");
+  return html.replace(IF_RE, (_, cond, inner) => {
+    const m = /^pub:([a-z0-9]+)$/.exec(cond);
+    if (!m) throw new Error(`unknown edit condition: ${cond}`);
+    const page = content.pages && content.pages[m[1]];
+    if (!page) throw new Error(`unknown page in condition: ${cond}`);
+    return page.published === false ? "" : inner;
+  });
+}
+
+/** Apply `<!--ed:key-->`, `<!--ed-loop:name-->` and `<!--ed-if:…-->` regions. Unknown keys throw, so a typo cannot ship. */
 function applyRegions(html, ctx) {
   const { content, email } = ctx;
+  html = applyIfs(html, content);
   const opens = (html.match(/<!--ed:[A-Za-z0-9_.]+-->/g) || []).length;
   const closes = (html.match(/<!--\/ed:[A-Za-z0-9_.]+-->/g) || []).length;
   const loopOpens = (html.match(/<!--ed-loop:[a-z0-9-]+-->/g) || []).length;
@@ -81,7 +111,7 @@ function applyMeta(html, meta, email) {
     ];
     for (const [attr, value] of pairs) {
       const re = new RegExp(`(<meta ${attr} content=")[^"]*(">)`);
-      // The coming-soon shop page carries no OG/Twitter tags; update the tags a page actually has.
+      // The coming-soon shop page and the Circuit carry no OG/Twitter tags; update the tags a page actually has.
       if (re.test(html)) html = html.replace(re, `$1${value}$2`);
     }
   }
@@ -93,7 +123,8 @@ export function applyEmail(html, email) {
   const e = escapeHtml(email);
   return html
     .replace(/(href=")mailto:[^"?]+/g, `$1mailto:${e}`)
-    .replace(/(<a\b[^>]*href="mailto:[^"]*"[^>]*>)([^<]*@[^<]*)<\/a>/g, (_, open, _text, close) => `${open}${e}</a>`)
+    // The displayed address inside a mailto link (even when the link also holds an icon).
+    .replace(/<a\b[^>]*href="mailto:[^"]*"[^>]*>[\s\S]*?<\/a>/g, (tag) => tag.replace(/>[^<>]*@[^<>]*</g, `>${e}<`))
     .replace(/data-email="[^"]*"/g, `data-email="${e}"`);
 }
 
@@ -103,17 +134,15 @@ function instagramUrl(content) {
 }
 
 /** Keep the static Instagram links outside the loops in step with site.socials[instagram]. */
-function applyInstagram(html, page, url) {
+function applyInstagram(html, key, url) {
   if (!url) return html;
-  if (page === "links/index.html") {
-    const cta = /(<a class="btn" href=")[^"]+(" target="_blank" rel="noopener noreferrer">\s*<span class="btn__icon btn__icon--ig")/;
-    if (cta.test(html)) html = html.replace(cta, `$1${escapeHtml(url)}$2`);
+  if (key === "home") {
+    html = html.replace(/(<a class="btn" href=")[^"]+("[^>]*data-instagram[^>]*>)/, `$1${escapeHtml(url)}$2`);
     const noscript = /(New dates are posted on <a href=")[^"]+(">Instagram<\/a>\))/;
     if (noscript.test(html)) html = html.replace(noscript, `$1${escapeHtml(url)}$2`);
   }
-  if (page === "markets/index.html") {
-    const visit = /(<a class="cal-sub__b" href=")[^"]+(" target="_blank" rel="noopener noreferrer">Latest on Instagram<\/a>)/;
-    if (visit.test(html)) html = html.replace(visit, `$1${escapeHtml(url)}$2`);
+  if (key === "markets") {
+    html = html.replace(/(<a class="cal-sub__b" href=")[^"]+("[^>]*data-instagram[^>]*>)/, `$1${escapeHtml(url)}$2`);
   }
   return html;
 }
@@ -122,22 +151,27 @@ function pageKeyFor(file) {
   return Object.keys(PAGE_FILES).find((k) => PAGE_FILES[k] === file);
 }
 
-/** Render every page from the current page files (markers inside) and the draft data. */
+/** Render every page from its template (markers inside) and the draft data. Unpublished pages render to null. */
 export function renderPages({ pages, content, collection, email }) {
-  const ctx = { content, collection, email };
   const out = {};
   for (const file of PAGES) {
-    if (typeof pages[file] !== "string") throw new Error(`page missing: ${file}`);
-    let html = pages[file];
-    html = applyRegions(html, ctx);
+    if (typeof pages[file] !== "string") throw new Error(`page template missing: ${file}`);
     const key = pageKeyFor(file);
-    if (key) html = applyMeta(html, content.pages[key].meta, email);
+    const page = content.pages && content.pages[key];
+    if (!page) throw new Error(`content field missing: pages.${key}`);
+    if (page.published === false) {
+      out[file] = null;
+      continue;
+    }
+    let html = pages[file];
+    html = applyRegions(html, { content, collection, email, page: key });
+    html = applyMeta(html, page.meta, email);
     html = applyEmail(html, email);
     if (key === "collection") {
       const n = (collection.pieces || []).length;
       html = html.replace(/(<p class="piece-count" id="piece-count"[^>]*>)[^<]*(<\/p>)/, `$1${n} ${n === 1 ? "piece" : "pieces"}$2`);
     }
-    html = applyInstagram(html, file, instagramUrl(content));
+    html = applyInstagram(html, key, instagramUrl(content));
     out[file] = html;
   }
   return out;
@@ -146,8 +180,8 @@ export function renderPages({ pages, content, collection, email }) {
 const pretty = (value) => JSON.stringify(value, null, 2) + "\n";
 
 /**
- * Render every managed file. `pages` is a map of the 8 committed page paths to their current text;
- * the four data documents are the drafts to publish (not yet on disk in GitHub mode).
+ * Render every managed file. `pages` maps the 7 public page paths to their template text; data
+ * documents are the drafts to publish (not yet on disk in GitHub mode). Unpublished pages return null.
  */
 export function renderSite({ pages, content, collection, events, approved, latest }) {
   const email = content.site.email;
@@ -158,6 +192,6 @@ export function renderSite({ pages, content, collection, events, approved, lates
   out["data/approved_events.json"] = pretty(approved);
   out["data/latest_post.json"] = pretty(latest);
   out["season.ics"] = seasonICS(events, approved);
-  out["sitemap.xml"] = buildSitemap({ feed: events, post: latest, collection });
+  out["sitemap.xml"] = buildSitemap({ feed: events, post: latest, collection, pages: content.pages });
   return out;
 }

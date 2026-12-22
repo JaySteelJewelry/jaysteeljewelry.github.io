@@ -9,18 +9,17 @@ import core from "../../assets/events-core.js";
 
 export const ORIGIN = "https://jaysteeljewelry.github.io";
 
-const SITEMAP_PAGES = [
-  { path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed", "post", "collection"] },
-  { path: "/collection/", changefreq: "monthly", priority: "0.9", sources: ["collection"] },
-  { path: "/markets/", changefreq: "weekly", priority: "0.9", sources: ["feed"] },
-  { path: "/links/", changefreq: "weekly", priority: "0.8", sources: ["feed"] },
-  { path: "/circuit/", changefreq: "daily", priority: "0.6", sources: ["feed"] },
-  { path: "/privacy/", changefreq: "yearly", priority: "0.3", sources: [] },
+export const SITEMAP_PAGES = [
+  { key: "home", path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed"] },
+  { key: "collection", path: "/collection/", changefreq: "monthly", priority: "0.9", sources: ["collection"] },
+  { key: "markets", path: "/markets/", changefreq: "weekly", priority: "0.9", sources: ["feed"] },
+  { key: "circuit", path: "/circuit/", changefreq: "daily", priority: "0.6", sources: ["feed"] },
+  { key: "privacy", path: "/privacy/", changefreq: "yearly", priority: "0.3", sources: [] },
 ];
 
-const SITEMAP_HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json, data/latest_post.json and data/collection.json:
+const SITEMAP_HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json, data/latest_post.json, data/collection.json and data/content.json:
      each <lastmod> is the day that page's own data says it changed, so it cannot go stale the way a typed date does.
-     /shop/ is noindex and /jaysteel-hq/ is disallowed in robots.txt, so neither is listed.
+     Pages set to unpublished in Studio are left out. /shop/ is noindex and /jaysteel-hq/ is disallowed in robots.txt, so neither is listed.
      npm run sitemap rewrites this file; npm run check:sitemap fails when it is behind the data. -->`;
 
 function ymd(value) {
@@ -53,7 +52,11 @@ export function lastmods({ feed, post, collection } = {}) {
 }
 
 export function buildSitemap(data = {}) {
-  const dates = lastmods(data);
+  const flags = data.pages || null;
+  const dates = lastmods(data).filter((d) => {
+    const page = SITEMAP_PAGES.find((p) => p.path === d.path);
+    return !(flags && flags[page.key] && flags[page.key].published === false);
+  });
   const urls = dates.map(({ path, lastmod }) => {
     const lines = ["  <url>", `    <loc>${ORIGIN}${path}</loc>`];
     if (lastmod) lines.push(`    <lastmod>${lastmod}</lastmod>`);

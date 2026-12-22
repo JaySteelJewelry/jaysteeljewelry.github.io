@@ -1,16 +1,31 @@
 // node --test test/security.test.mjs — the site's data-security rules.
 // GitHub Pages cannot send headers, so each page's policy ships in its <head> and is checked here.
+// Public pages are read from the rendered templates with every page visible, so an unpublished page
+// (no public file on disk) cannot break the check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-const R = path.resolve(new URL("..", import.meta.url).pathname);
-const rd = (f) => readFileSync(path.join(R, f), "utf8");
-// script-src per page: the retired redirect page runs no scripts at all.
-const PAGES = { "index.html": "'self'", "collection/index.html": "'self'", "markets/index.html": "'self'", "privacy/index.html": "'self'", "links/index.html": "'self'", "shop/index.html": "'self'", "links-preview/index.html": "'none'", "404.html": "'self'", "circuit/index.html": "'self'", "admin/index.html": "'self'" };
+import { rd, has, renderAll } from "./helpers.mjs";
 
-function policy(f) {
-  const m = rd(f).match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
+const R = path.resolve(new URL("..", import.meta.url).pathname);
+const out = renderAll();
+
+// script-src per page: the retired redirect page runs no scripts at all.
+const PAGES = {
+  "index.html": ["'self'", out["index.html"]],
+  "collection/index.html": ["'self'", out["collection/index.html"]],
+  "markets/index.html": ["'self'", out["markets/index.html"]],
+  "circuit/index.html": ["'self'", out["circuit/index.html"]],
+  "privacy/index.html": ["'self'", out["privacy/index.html"]],
+  "shop/index.html": ["'self'", out["shop/index.html"]],
+  "links-preview/index.html": ["'none'", rd("links-preview/index.html")],
+  "404.html": ["'self'", out["404.html"]],
+  "admin/index.html": ["'self'", rd("admin/index.html")],
+};
+
+function policy(html, f) {
+  const m = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
   assert.ok(m, f + ": CSP meta");
   return Object.fromEntries(m[1].split(";").map((s) => s.trim()).filter(Boolean).map((s) => {
     const i = s.indexOf(" ");
@@ -18,9 +33,14 @@ function policy(f) {
   }));
 }
 
+test("the old /links/ page is gone for good", () => {
+  assert.equal(has("links/index.html"), false);
+  assert.equal(has("links"), false);
+});
+
 test("each page's CSP is restrictive and no broader than the page needs", () => {
-  for (const [f, script] of Object.entries(PAGES)) {
-    const d = policy(f), h = rd(f);
+  for (const [f, [script, h]] of Object.entries(PAGES)) {
+    const d = policy(h, f);
     assert.equal(d["default-src"], "'self'", f);
     assert.equal(d["base-uri"], "'none'", f);
     assert.equal(d["object-src"], "'none'", f);
@@ -35,21 +55,20 @@ test("each page's CSP is restrictive and no broader than the page needs", () => 
 });
 
 test("no inline scripts or inline event handlers", () => {
-  for (const f of Object.keys(PAGES)) {
-    const h = rd(f);
+  for (const [f, [, h]] of Object.entries(PAGES)) {
     assert.doesNotMatch(h, /<script(?![^>]*\ssrc=)[^>]*>/i, f + ": inline <script>");
     assert.doesNotMatch(h, /<[^>]+\son(?:click|dblclick|error|load|submit|input|change|focus|blur|keydown|keyup|mouseover|mouseout|touchstart|touchend)\s*=/i, f + ": inline handler");
   }
 });
 
 test("external links are safe and every workflow stays SHA-pinned", () => {
-  for (const f of Object.keys(PAGES)) for (const m of rd(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/gi)) assert.match(m[0], /rel="noopener noreferrer"/, f);
+  for (const [f, [, h]] of Object.entries(PAGES)) for (const m of h.matchAll(/<a\b[^>]*target="_blank"[^>]*>/gi)) assert.match(m[0], /rel="noopener noreferrer"/, f);
   const dir = path.join(R, ".github/workflows");
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
   assert.ok(files.length >= 3, "the workflows are present");
   // A tag can be moved to new code; a commit SHA cannot. Every action, in every workflow.
   for (const f of files) {
-    const wf = rd(".github/workflows/" + f);
+    const wf = readFileSync(path.join(dir, f), "utf8");
     for (const m of wf.matchAll(/uses:\s*([^\s#]+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, f + ": " + m[1]);
   }
 });

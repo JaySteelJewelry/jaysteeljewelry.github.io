@@ -1,7 +1,7 @@
 /* The public shape of the season feed.
    data/events.json is served from this repo, so it carries only what the pages render. The upstream
    working rows (notes, fees, contacts, application state, next steps) stay in the logistics repo.
-   Every field below is read by assets/events-core.js, assets/home.js, links/links.js or circuit/app.js —
+   Every field below is read by assets/events-core.js, assets/landing.js, assets/markets.js or circuit/app.js —
    add it here first if a page ever needs more. */
 
 import core from "../assets/events-core.js";

@@ -1,13 +1,18 @@
 /* Live-site smoke test.
-   Asks the real origin, not the repo, whether what a visitor loads is the site we built: every page
-   answers, the season feed parses and carries no street address, each ?v= asset the home page asks for
-   exists, a missing path is a 404, and the live home page is on this commit's asset version.
+   Asks the real origin, not the repo, whether what a visitor loads is the site we built: the landing
+   page, the 404 page and every URL in the live sitemap answer, the season feed parses and carries no
+   street address, each ?v= asset the landing page asks for exists, a missing path is a 404, the retired
+   /links/ is a 404, and the live landing page is on this commit's asset version.
+
+   Pages can be unpublished from Studio at any time (their files are deleted and the sitemap drops
+   them), so the smoke test takes its page list from the live sitemap and only demands the two pages
+   that can never be unpublished: / and /404.html.
 
    It also ages the live feed and the live calendar. A stale season is not a deploy failure — the site is
    up and correct, just old — so those print as warnings (and GitHub annotations) rather than failing the
    retry loop. The hard gate is .github/workflows/freshness.yml, which uses the same thresholds.
    An *inconsistent* calendar is a deploy failure: the live /season.ics must list the same stops the live
-   feed does, point every one of them at /links/, and carry a reminder for each.
+   feed does, point every one of them at the landing page, and carry a reminder for each.
 
    Run by .github/workflows/smoke.yml after GitHub Pages publishes (and once a day), or by hand:
      node scripts/smoke.mjs
@@ -26,7 +31,8 @@ const core = createRequire(import.meta.url)("../assets/events-core.js");
 const ORIGIN = (process.env.SMOKE_ORIGIN || "https://jaysteeljewelry.github.io").replace(/\/+$/, "");
 const TRIES = Number(process.env.SMOKE_TRIES || 8);
 const WAIT_MS = Number(process.env.SMOKE_WAIT_MS || 15000);
-const PAGES = ["/", "/collection/", "/markets/", "/links/", "/circuit/", "/privacy/", "/shop/", "/404.html"];
+// Always published, never hideable in Studio. Every other public page is checked through the live sitemap.
+const PAGES = ["/", "/404.html"];
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -46,13 +52,31 @@ async function check() {
   let liveFeed = null;
   let liveApproved = null;
 
-  for (const path of PAGES) {
+  const checkPage = async (path) => {
     const r = await get(path);
     pages[path] = r;
     if (r.status !== 200) bad.push(`${path} -> HTTP ${r.status}`);
     else if (!/text\/html/.test(r.type)) bad.push(`${path} -> ${r.type}`);
     else if (path !== "/404.html" && !/JAY STEEL/.test(r.body)) bad.push(`${path} -> not this site`);
+  };
+  for (const path of PAGES) await checkPage(path);
+
+  // Every indexable page the live sitemap lists must answer. Studio removes unpublished pages from it.
+  const sm = await get("/sitemap.xml");
+  if (sm.status !== 200) bad.push(`/sitemap.xml -> HTTP ${sm.status}`);
+  else {
+    const locs = [...sm.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    if (!locs.some((l) => l === ORIGIN + "/")) bad.push("/sitemap.xml does not list the landing page");
+    if (locs.some((l) => l.includes("/links/"))) bad.push("/sitemap.xml still lists the retired /links/");
+    for (const loc of locs) {
+      if (!loc.startsWith(ORIGIN + "/")) continue;
+      const path = loc.slice(ORIGIN.length);
+      if (!PAGES.includes(path)) await checkPage(path);
+    }
   }
+  // The old /links/ tab is gone: its address must be a 404 now.
+  const oldLinks = await get("/links/");
+  if (oldLinks.status !== 404) bad.push(`/links/ -> HTTP ${oldLinks.status} (expected 404: the page was removed)`);
 
   // The feed is the one file that carries the season: it must parse, carry events, and never a street.
   const feed = await get("/data/events.json");
@@ -106,6 +130,7 @@ async function check() {
   }
 
   // Every versioned asset the home page asks for must exist: a stale ?v= after a bump is a 404 for the site.
+  if (core.LINKS_PAGE !== ORIGIN + "/") bad.push(`events-core LINKS_PAGE is ${core.LINKS_PAGE}, expected ${ORIGIN}/`);
   const home = pages["/"].body || "";
   const assets = [...new Set([...home.matchAll(/(?:src|href)="([^"]+\?v=[0-9a-f]{8})"/g)].map((m) => m[1]))];
   if (!assets.length) bad.push("the live home page references no versioned assets");

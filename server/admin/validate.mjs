@@ -51,14 +51,17 @@ function checkMeta(meta, path, errors, { description = true } = {}) {
   if (isObj(meta) && typeof meta.title === "string" && meta.title.length > 120) errors.push(`${path}.title: too long (max 120)`);
 }
 
+/** Pages that may appear in the menu. home and notfound are always published and never listed. */
+export const MENU_PAGES = ["collection", "markets", "circuit"];
+export const LOCKED_PAGES = ["home", "notfound"];
+
 const PAGE_GROUPS = {
   home: {
-    hero: ["eyebrow", "claim", "lede", "ctaCollection", "ctaMarkets"],
-    collection: ["eyebrow", "title", "cta", "lede"],
-    standard: ["eyebrow", "title", "body1", "body2", "cta", "sealLineA", "sealLineB", "care"],
-    markets: ["eyebrow", "title", "cta", "lede"],
-    latest: ["eyebrow", "title", "signupEyebrow", "signupTitle", "signupLede", "signupButton"],
-    contact: ["eyebrow", "title", "lede", "directLabel", "note"],
+    brand: ["material"],
+    cta: ["instagramLabel", "instagramSub", "collectionLabel", "collectionSub", "marketsLabel", "marketsSub"],
+    follow: ["title"],
+    calendar: ["title", "lede", "subsLede"],
+    share: ["title", "lede"],
   },
   collection: {
     hero: ["eyebrow", "title", "lede", "notice"],
@@ -72,13 +75,7 @@ const PAGE_GROUPS = {
     notify: ["eyebrow", "title", "lede", "button"],
     visit: ["title", "lede", "ctaInstagram", "ctaAsk", "ctaCollection"],
   },
-  links: {
-    brand: ["material"],
-    cta: ["instagramLabel", "instagramSub", "collectionLabel", "collectionSub", "marketsLabel", "marketsSub"],
-    follow: ["title"],
-    calendar: ["title", "lede", "subsLede"],
-    share: ["title", "lede"],
-  },
+  circuit: {},
   privacy: {
     hero: ["eyebrow", "title", "lede", "updated"],
     aside: ["title", "text", "cta"],
@@ -117,14 +114,14 @@ export function validateContent(content) {
       site.socials.forEach((s, i) => {
         const p = `site.socials[${i}]`;
         if (!isObj(s)) { errors.push(`${p}: must be an object`); return; }
-        for (const k of Object.keys(s)) if (!["id", "label", "url", "aria", "footer", "links"].includes(k)) errors.push(`${p}.${k}: unknown field`);
+        for (const k of Object.keys(s)) if (!["id", "label", "url", "aria", "footer", "landing"].includes(k)) errors.push(`${p}.${k}: unknown field`);
         if (!SOCIAL_IDS.includes(s.id)) errors.push(`${p}.id: unknown network`);
         else if (seen.has(s.id)) errors.push(`${p}.id: duplicate network`);
         else seen.add(s.id);
         checkStr(s.label, `${p}.label`, errors, { min: 1, max: 40 });
         if (typeof s.url !== "string" || (s.url !== "" && (!/^https:\/\/[^\s"']+$/i.test(s.url) || s.url.length > 300))) errors.push(`${p}.url: must be an https:// link`);
         checkStr(s.aria, `${p}.aria`, errors, { max: 160 });
-        if (typeof s.footer !== "boolean" || typeof s.links !== "boolean") errors.push(`${p}: footer and links must be true or false`);
+        if (typeof s.footer !== "boolean" || typeof s.landing !== "boolean") errors.push(`${p}: footer and landing must be true or false`);
       });
     }
   }
@@ -137,35 +134,27 @@ export function validateContent(content) {
     for (const [pageKey, groups] of Object.entries(PAGE_GROUPS)) {
       const page = pages[pageKey];
       if (!isObj(page)) { errors.push(`pages.${pageKey}: missing`); continue; }
-      const expectedKeys = ["meta", ...Object.keys(groups)];
-      if (pageKey === "home") expectedKeys.push("metals", "faq");
-      if (pageKey === "links") expectedKeys.push("perks");
+      const expectedKeys = ["meta", "published", "menu", ...Object.keys(groups)];
+      if (pageKey === "home") expectedKeys.push("perks");
       for (const k of Object.keys(page)) if (!expectedKeys.includes(k)) errors.push(`pages.${pageKey}.${k}: unknown field`);
+      // Visibility flags: published hides the public page; menu hides it from the menu and top bar.
+      if (typeof page.published !== "boolean") errors.push(`pages.${pageKey}.published: must be true or false`);
+      if (typeof page.menu !== "boolean") errors.push(`pages.${pageKey}.menu: must be true or false`);
+      if (LOCKED_PAGES.includes(pageKey) && page.published !== true) errors.push(`pages.${pageKey}.published: this page must stay published`);
+      if (!MENU_PAGES.includes(pageKey) && page.menu === true) errors.push(`pages.${pageKey}.menu: only collection, markets and circuit can appear in the menu`);
+      if (MENU_PAGES.includes(pageKey) && page.menu === true && page.published === false) errors.push(`pages.${pageKey}.menu: turn Show in menu off before unpublishing`);
       checkMeta(page.meta, `pages.${pageKey}.meta`, errors, { description: pageKey !== "notfound" });
       for (const [g, keys] of Object.entries(groups)) {
-        checkGroup(page[g], `pages.${pageKey}.${g}`, keys, errors, { min: 1, max: 4000, brand: g !== "latest" && g !== "faq" });
+        checkGroup(page[g], `pages.${pageKey}.${g}`, keys, errors, { min: 1, max: 4000, brand: !(pageKey === "home" && g === "perks") });
         if (isObj(page[g])) {
           for (const [k, v] of Object.entries(page[g])) {
-            if (typeof v === "string" && v.length > (g === "latest" ? 800 : 2500)) errors.push(`pages.${pageKey}.${g}.${k}: too long`);
+            if (typeof v === "string" && v.length > 2500) errors.push(`pages.${pageKey}.${g}.${k}: too long`);
           }
         }
       }
       if (pageKey === "home") {
-        if (!Array.isArray(page.metals) || page.metals.length < 1 || page.metals.length > 8) errors.push("pages.home.metals: must list 1-8 materials");
-        else page.metals.forEach((m, i) => checkGroup(m, `pages.home.metals[${i}]`, ["title", "text"], errors, { min: 1, max: 300 }));
-        const faq = page.faq;
-        if (!isObj(faq)) errors.push("pages.home.faq: must be an object");
-        else {
-          for (const k of Object.keys(faq)) if (!["eyebrow", "title", "items"].includes(k)) errors.push(`pages.home.faq.${k}: unknown field`);
-          checkStr(faq.eyebrow, "pages.home.faq.eyebrow", errors, { min: 1, max: 120, brand: false });
-          checkStr(faq.title, "pages.home.faq.title", errors, { min: 1, max: 200 });
-          if (!Array.isArray(faq.items) || faq.items.length < 1 || faq.items.length > 16) errors.push("pages.home.faq.items: must list 1-16 questions");
-          else faq.items.forEach((it, i) => checkGroup(it, `pages.home.faq.items[${i}]`, ["q", "a"], errors, { min: 1, max: 2000, brand: false }));
-        }
-      }
-      if (pageKey === "links") {
-        if (!Array.isArray(page.perks) || page.perks.length < 1 || page.perks.length > 8) errors.push("pages.links.perks: must list 1-8 perks");
-        else page.perks.forEach((p, i) => checkStr(p, `pages.links.perks[${i}]`, errors, { min: 1, max: 100, brand: false }));
+        if (!Array.isArray(page.perks) || page.perks.length < 1 || page.perks.length > 8) errors.push("pages.home.perks: must list 1-8 perks");
+        else page.perks.forEach((p, i) => checkStr(p, `pages.home.perks[${i}]`, errors, { min: 1, max: 100, brand: false }));
       }
     }
   }

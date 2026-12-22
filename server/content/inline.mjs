@@ -43,7 +43,7 @@ export function renderPlain(value, { email = "" } = {}) {
   return escapeHtml(String(value == null ? "" : value).replace(/\{\{email\}\}/g, email));
 }
 
-/** Read a dotted path ("pages.home.hero.claim") out of the content object. */
+/** Read a dotted path ("pages.home.brand.material") out of the content object. */
 export function lookup(obj, dotted) {
   return String(dotted)
     .split(".")

@@ -5,16 +5,16 @@
  * That is exactly how the season remembered 2026-11-09 for a fortnight while the feed moved on.
  * So every <lastmod> here is read from the data behind that page:
  *
- *   /             next market + latest post + collection (whichever is newest)
+ *   /             the season it lists           — data/events.json `updated`
  *   /collection/  the six-piece lookbook       — data/collection.json `updated`
  *   /markets/     the season and its archive   — data/events.json `updated`
- *   /links/       the season it lists          — data/events.json `updated`
  *   /circuit/     the same season, in the app  — data/events.json `updated`
  *   /privacy/     no shipped data date, so no <lastmod> at all
  *
  * "As of" means the day the file says it was updated, via the same feedAsOf/postAsOf helpers the
  * freshness check uses — never the file's mtime, which is the checkout time on CI and a lie.
  * A page whose data carries no date gets no <lastmod> at all (valid, and honest) instead of a guess.
+ * A page set to unpublished in Studio (data/content.json `pages.<key>.published === false`) is left out.
  *
  *   npm run sitemap          rewrite sitemap.xml from the shipped data
  *   npm run check:sitemap    exit 1 if it is behind (test.yml runs this)
@@ -31,17 +31,16 @@ export const ORIGIN = "https://jaysteeljewelry.github.io";
 
 /* Which shipped file dates each page. Editorial (changefreq/priority), not derived. */
 export const PAGES = [
-  { path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed", "post", "collection"] },
-  { path: "/collection/", changefreq: "monthly", priority: "0.9", sources: ["collection"] },
-  { path: "/markets/", changefreq: "weekly", priority: "0.9", sources: ["feed"] },
-  { path: "/links/", changefreq: "weekly", priority: "0.8", sources: ["feed"] },
-  { path: "/circuit/", changefreq: "daily", priority: "0.6", sources: ["feed"] },
-  { path: "/privacy/", changefreq: "yearly", priority: "0.3", sources: [] },
+  { key: "home", path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed"] },
+  { key: "collection", path: "/collection/", changefreq: "monthly", priority: "0.9", sources: ["collection"] },
+  { key: "markets", path: "/markets/", changefreq: "weekly", priority: "0.9", sources: ["feed"] },
+  { key: "circuit", path: "/circuit/", changefreq: "daily", priority: "0.6", sources: ["feed"] },
+  { key: "privacy", path: "/privacy/", changefreq: "yearly", priority: "0.3", sources: [] },
 ];
 
-const HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json, data/latest_post.json and data/collection.json:
+const HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json, data/latest_post.json, data/collection.json and data/content.json:
      each <lastmod> is the day that page's own data says it changed, so it cannot go stale the way a typed date does.
-     /shop/ is noindex and /jaysteel-hq/ is disallowed in robots.txt, so neither is listed.
+     Pages set to unpublished in Studio are left out. /shop/ is noindex and /jaysteel-hq/ is disallowed in robots.txt, so neither is listed.
      npm run sitemap rewrites this file; npm run check:sitemap fails when it is behind the data. -->`;
 
 /** The newest of some YYYY-MM-DD days, or "" when none of them is a day. */
@@ -59,9 +58,13 @@ export function lastmods({ feed, post, collection } = {}) {
   }));
 }
 
-/** sitemap.xml as text. Pure: pass the feed and post in, get the file back. */
-export function buildSitemap(data) {
-  const dates = lastmods(data);
+/** sitemap.xml as text. Pure: pass the feed, collection and content flags in, get the file back. */
+export function buildSitemap(data = {}) {
+  const flags = data.pages || null;
+  const dates = lastmods(data).filter((d) => {
+    const page = PAGES.find((p) => p.path === d.path);
+    return !(flags && flags[page.key] && flags[page.key].published === false);
+  });
   const urls = dates.map(({ path, lastmod }) => {
     const lines = ["  <url>", `    <loc>${ORIGIN}${path}</loc>`];
     // No date is better than a made-up one: <lastmod> is optional in the protocol.
@@ -80,7 +83,7 @@ export function buildSitemap(data) {
   ].join("\n");
 }
 
-/** The files the dates come from. A missing latest post is a valid state (the page says "follow us"). */
+/** The files the dates and page flags come from. A missing latest post is a valid state. */
 export function readShipped() {
   const read = (path) => {
     try {
@@ -90,7 +93,13 @@ export function readShipped() {
       throw new Error(`${path}: ${e.message}`);
     }
   };
-  return { feed: read("data/events.json"), post: read("data/latest_post.json"), collection: read("data/collection.json") };
+  const content = read("data/content.json");
+  return {
+    feed: read("data/events.json"),
+    post: read("data/latest_post.json"),
+    collection: read("data/collection.json"),
+    pages: content && content.pages ? content.pages : null,
+  };
 }
 
 /** The text sitemap.xml should have right now. */

@@ -2,7 +2,7 @@
  * Studio publish: validate every draft, render the site, write only the files that changed.
  * Local mode rewrites the working tree; GitHub mode makes one commit on the content branch.
  */
-import { PAGES, DATA_FILES, MANAGED_FILES, renderSite } from "../content/render.mjs";
+import { PAGES, TEMPLATES, PAGE_TEMPLATES, DATA_FILES, MANAGED_FILES, renderSite } from "../content/render.mjs";
 import { validateContent, validateCollection, validateLatest, prepareEvents } from "./validate.mjs";
 import { todayET } from "../content/derive.mjs";
 
@@ -44,8 +44,10 @@ export async function publishSite({ store, drafts, today = todayET() }) {
   const vl = validateLatest(latest);
   errors.push(...vc.errors, ...vcol.errors, ...vl.errors);
 
-  const read = await store.readFiles([...PAGES, "data/events.json", ...DATA_FILES.filter((f) => !PAGES.includes(f))]);
-  for (const p of PAGES) if (typeof read[p] !== "string") errors.push(`page missing in ${store.label}: ${p}`);
+  // Templates are the source of truth for every page. Public pages are optional on disk: an
+  // unpublished page has no public file, and its template still renders it for the preview and sitemap.
+  const read = await store.readFiles([...new Set([...TEMPLATES, ...PAGES, ...DATA_FILES])]);
+  for (const t of TEMPLATES) if (typeof read[t] !== "string") errors.push(`page template missing in ${store.label}: ${t}`);
   const currentEvents = parse(read["data/events.json"]);
   const currentEventsDoc = currentEvents && typeof currentEvents === "object" ? currentEvents : null;
 
@@ -82,7 +84,7 @@ export async function publishSite({ store, drafts, today = todayET() }) {
   }
   if (errors.length) return { ok: false, status: 400, error: "validation_failed", errors };
 
-  const pages = Object.fromEntries(PAGES.map((p) => [p, read[p]]));
+  const pages = Object.fromEntries(TEMPLATES.map((t) => [Object.keys(PAGE_TEMPLATES).find((k) => PAGE_TEMPLATES[k] === t), read[t]]));
   let rendered;
   try {
     rendered = renderSite({ pages, content, collection, events: prepared.events, approved: prepared.approved, latest });
@@ -90,18 +92,20 @@ export async function publishSite({ store, drafts, today = todayET() }) {
     return { ok: false, status: 400, error: "render_failed", errors: [String(e.message || e)] };
   }
 
+  // A rendered value of null means the page is unpublished: null in `changed` deletes the public file.
   const changed = {};
   for (const rel of MANAGED_FILES) {
-    if (rendered[rel] === undefined) continue;
+    if (!(rel in rendered)) continue;
     const before = read[rel];
     if (before !== rendered[rel]) changed[rel] = rendered[rel];
   }
   const changedList = Object.keys(changed);
-  if (!changedList.length) return { ok: true, status: 200, mode: store.mode, changed: [], message: "Nothing changed — everything is already up to date." };
+  const removed = changedList.filter((rel) => changed[rel] === null);
+  if (!changedList.length) return { ok: true, status: 200, mode: store.mode, changed: [], removed: [], message: "Nothing changed — everything is already up to date." };
 
   try {
     const res = await store.writeFiles(changed, "Update site content from Studio");
-    return { ok: true, status: 200, mode: store.mode, changed: changedList, message: `Published ${changedList.length} file(s).`, ...res };
+    return { ok: true, status: 200, mode: store.mode, changed: changedList, removed, message: `Published ${changedList.length} file(s).`, ...res };
   } catch (e) {
     if (e.code === "publish_conflict") return { ok: false, status: 409, error: "publish_conflict", errors: ["The branch moved while publishing. Reload Studio and publish again."] };
     return { ok: false, status: 502, error: "publish_failed", errors: ["The storage backend did not accept the publish. Nothing was changed."] };

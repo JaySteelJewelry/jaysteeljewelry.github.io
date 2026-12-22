@@ -43,7 +43,7 @@
       .replace(/(\s*#\w+)+\s*$/, "").replace(/\n{3,}/g, "\n\n").trim();
   }
 
-  /* Calendar file for the "Add to calendar" button: the shared builder, so this card, /markets/, /links/
+  /* Calendar file for the "Add to calendar" button: the shared builder, so this card, /markets/ and the landing page
      and the Circuit app cannot drift (same venue + city only, same Eastern timezone block). */
   function buildICS(e) { return core.buildICS(e, "https://jaysteeljewelry.github.io/"); }
   function relDate(iso) {

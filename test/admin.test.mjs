@@ -8,7 +8,8 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { renderInline, renderPlain, escapeHtml } from "../server/content/inline.mjs";
 import { LOOPS } from "../server/content/partials.mjs";
-import { renderSite, PAGES, DATA_FILES, MANAGED_FILES, applyEmail } from "../server/content/render.mjs";
+import { renderSite, PAGES, PAGE_FILES, TEMPLATES, PAGE_TEMPLATES, DATA_FILES, MANAGED_FILES, applyEmail } from "../server/content/render.mjs";
+import { docs, templates, allVisible, clone as cloneJson } from "./helpers.mjs";
 import { buildSitemap, seasonICS, todayET, lastmods as deriveLastmods } from "../server/content/derive.mjs";
 import { hashPassword, verifyPassword, signSession, verifySession, readCookie, sessionCookie, RateLimiter, adminConfigured, COOKIE_NAME } from "../server/admin/auth.mjs";
 import { createStore } from "../server/admin/store.mjs";
@@ -27,17 +28,8 @@ const rd = (f) => readFileSync(path.join(R, f), "utf8");
 const json = (f) => JSON.parse(rd(f));
 const ORIGIN = "https://jaysteeljewelry.github.io";
 
-const committed = () => {
-  const pages = Object.fromEntries(PAGES.map((p) => [p, rd(p)]));
-  return {
-    pages,
-    content: json("data/content.json"),
-    collection: json("data/collection.json"),
-    events: json("data/events.json"),
-    approved: json("data/approved_events.json"),
-    latest: json("data/latest_post.json"),
-  };
-};
+// Templates are the source of truth for every page (an unpublished page has no public file on disk).
+const committed = () => ({ pages: templates(), ...docs() });
 
 /* ---------------- inline rich text ---------------- */
 
@@ -142,7 +134,7 @@ test("the committed content, collection, events and latest post all validate", (
 
 test("content validation rejects brand terms, phone links, bad emails, unknown fields and shape breaks", () => {
   const c1 = baseContent();
-  c1.pages.home.hero.claim = "Handmade jewelry in Jacksonville";
+  c1.pages.home.brand.material = "Handmade jewelry in Jacksonville";
   assert.match(validateContent(c1).errors.join("\n"), /forbidden brand term/);
 
   for (const word of ["wholesale", "Square", "Hyatt Place", "Park Street"]) {
@@ -163,15 +155,15 @@ test("content validation rejects brand terms, phone links, bad emails, unknown f
   c4.site.footerEditorial = "Call our booth at 323 2898";
   assert.match(validateContent(c4).errors.join("\n"), /phone/);
   const c5 = baseContent();
-  c5.pages.home.hero.lede = "Write to secret woods farm today";
+  c5.pages.home.brand.material = "Write to secret woods farm today";
   assert.match(validateContent(c5).errors.join("\n"), /phone link, phone number or home address/);
 
   const c6 = baseContent();
-  c6.pages.home.hero.lede = "<script>alert(1)</script>";
+  c6.pages.home.brand.material = "<script>alert(1)</script>";
   // Markup is allowed as text (it gets escaped at render); control characters are not.
   assert.equal(validateContent(c6).ok, true);
   const c7 = baseContent();
-  c7.pages.home.hero.lede = "bad\u0000text";
+  c7.pages.home.brand.material = "bad\u0000text";
   assert.match(validateContent(c7).errors.join("\n"), /control characters/);
 
   const c8 = baseContent();
@@ -185,12 +177,55 @@ test("content validation rejects brand terms, phone links, bad emails, unknown f
   delete c10.pages.markets.hero.lede;
   assert.match(validateContent(c10).errors.join("\n"), /missing/);
   const c11 = baseContent();
-  c11.pages.home.metals = [];
-  assert.match(validateContent(c11).errors.join("\n"), /1-8 materials/);
+  c11.pages.home.perks = [];
+  assert.match(validateContent(c11).errors.join("\n"), /1-8 perks/);
   const c12 = baseContent();
-  c12.pages.links.perks = [];
-  assert.match(validateContent(c12).errors.join("\n"), /1-8 perks/);
+  c12.pages.links = { meta: { title: "x" } };
+  assert.match(validateContent(c12).errors.join("\n"), /pages\.links: unknown page/);
+  // socials: the landing tick is `landing`; the old `links` key is gone
+  const c13 = baseContent();
+  c13.site.socials[0].links = true;
+  assert.match(validateContent(c13).errors.join("\n"), /unknown field/);
+  const c14 = baseContent();
+  c14.site.socials[0].landing = "yes";
+  assert.match(validateContent(c14).errors.join("\n"), /landing must be true or false/);
   assert.equal(validateContent(null).ok, false);
+});
+
+test("visibility flags: home and 404 stay published, menu is only for collection/markets/circuit, unpublishing clears the menu", () => {
+  // Any valid visibility state is accepted, including the current committed one.
+  assert.deepEqual(validateContent(baseContent()).errors, []);
+  const hidden = baseContent();
+  hidden.pages.collection = { ...hidden.pages.collection, published: false, menu: false };
+  hidden.pages.markets = { ...hidden.pages.markets, menu: false };
+  hidden.pages.circuit = { ...hidden.pages.circuit, published: false, menu: false };
+  assert.deepEqual(validateContent(hidden).errors, [], "published pages may be hidden from the menu");
+
+  for (const key of ["home", "notfound"]) {
+    const c = baseContent();
+    c.pages[key].published = false;
+    assert.match(validateContent(c).errors.join("\n"), new RegExp(`pages\\.${key}\\.published: this page must stay published`));
+  }
+  for (const key of ["home", "notfound", "privacy", "shop"]) {
+    const c = baseContent();
+    c.pages[key].menu = true;
+    assert.match(validateContent(c).errors.join("\n"), new RegExp(`pages\\.${key}\\.menu: only collection, markets and circuit`));
+  }
+  for (const key of ["collection", "markets", "circuit"]) {
+    const c = baseContent();
+    c.pages[key] = { ...c.pages[key], published: false, menu: true };
+    assert.match(validateContent(c).errors.join("\n"), new RegExp(`pages\\.${key}\\.menu: turn Show in menu off`));
+  }
+  const badType = baseContent();
+  badType.pages.markets.published = "yes";
+  delete badType.pages.markets.menu;
+  const errs = validateContent(badType).errors.join("\n");
+  assert.match(errs, /pages\.markets\.published: must be true or false/);
+  assert.match(errs, /pages\.markets\.menu: must be true or false/);
+  // circuit is a page in its own right: meta is required, and no content groups are invented for it
+  const noMeta = baseContent();
+  delete noMeta.pages.circuit.meta;
+  assert.match(validateContent(noMeta).errors.join("\n"), /pages\.circuit\.meta: must be an object/);
 });
 
 test("collection validation keeps the lookbook closed: no prices, no bad paths, ids and files must match", () => {
@@ -325,50 +360,66 @@ test("email edits flow into every mailto, address text and data-email without br
 
 /* ---------------- renderer + drift guard ---------------- */
 
-test("committed pages and data are exactly what renderSite() produces (drift guard)", () => {
+test("committed public pages and data are exactly what renderSite() produces (drift guard)", () => {
   const c = committed();
   const out = renderSite(c);
-  const onDisk = { ...Object.fromEntries(PAGES.map((p) => [p, rd(p)])), ...Object.fromEntries(DATA_FILES.map((f) => [f, rd(f)])) };
-  for (const rel of MANAGED_FILES) {
-    assert.equal(onDisk[rel], out[rel], `${rel} differs from renderSite() of the committed data — the committed file and data/content.json have drifted apart`);
+  for (const f of DATA_FILES) {
+    assert.equal(rd(f), out[f], `${f} differs from renderSite() of the committed data — the committed file and data/content.json have drifted apart`);
+  }
+  for (const p of PAGES) {
+    if (out[p] === null) {
+      assert.equal(existsSync(path.join(R, p)), false, `${p} is unpublished in data/content.json but the public file still exists — unpublish it in Studio`);
+    } else {
+      assert.equal(existsSync(path.join(R, p)), true, `${p} is published but its public file is missing — publish it in Studio`);
+      assert.equal(rd(p), out[p], `${p} differs from renderSite() of the committed data — the committed file and data/content.json have drifted apart`);
+    }
   }
 });
 
 test("derived sitemap.xml and season.ics match the standalone scripts byte for byte", () => {
   const c = committed();
-  const data = { feed: c.events, post: c.latest, collection: c.collection };
+  const data = { feed: c.events, post: c.latest, collection: c.collection, pages: c.content.pages };
   assert.equal(buildSitemap(data), sitemapText());
   assert.deepEqual(deriveLastmods(data), scriptLastmods(data));
   assert.equal(seasonICS(c.events, c.approved), scriptSeasonICS(c.events, c.approved));
   assert.equal(rd("sitemap.xml"), buildSitemap(data));
   assert.equal(rd("season.ics"), seasonICS(c.events, c.approved));
+  // The sitemap filters by the same page flags as the Studio renderer (all-visible vs. committed).
+  assert.equal(buildSitemap({ ...data, pages: allVisible(c.content).pages }), sitemapText({ ...data, pages: allVisible(c.content).pages, feed: data.feed, post: data.post, collection: data.collection }));
 });
 
-test("every marker in the committed pages has a matching content field", () => {
+test("every marker in the committed templates has a matching content field", () => {
   const c = committed();
+  for (const tpl of TEMPLATES) assert.equal(typeof rd(tpl), "string", "template missing: " + tpl);
+  assert.equal(TEMPLATES.length, PAGES.length);
   for (const p of PAGES) {
-    const opens = (c.pages[p].match(/<!--ed:[A-Za-z0-9_.]+-->/g) || []).length;
-    const closes = (c.pages[p].match(/<!--\/ed:[A-Za-z0-9_.]+-->/g) || []).length;
+    const src = c.pages[p];
+    const opens = (src.match(/<!--ed:[A-Za-z0-9_.]+-->/g) || []).length;
+    const closes = (src.match(/<!--\/ed:[A-Za-z0-9_.]+-->/g) || []).length;
     assert.equal(opens, closes, p);
-    for (const m of c.pages[p].matchAll(/<!--ed:([A-Za-z0-9_.]+)-->/g)) {
+    for (const m of src.matchAll(/<!--ed:([A-Za-z0-9_.]+)-->/g)) {
       const v = m[1].split(".").reduce((o, k) => (o == null ? undefined : o[k]), c.content);
       assert.equal(typeof v, "string", `${p}: ${m[1]}`);
     }
-    for (const m of c.pages[p].matchAll(/<!--ed-loop:([a-z0-9-]+)-->/g)) assert.ok(LOOPS[m[1]], `${p}: loop ${m[1]}`);
+    for (const m of src.matchAll(/<!--ed-loop:([a-z0-9-]+)-->/g)) assert.ok(LOOPS[m[1]], `${p}: loop ${m[1]}`);
+    const ifOpens = (src.match(/<!--ed-if:[a-z0-9:-]+-->/g) || []).length;
+    const ifCloses = (src.match(/<!--\/ed-if:[a-z0-9:-]+-->/g) || []).length;
+    assert.equal(ifOpens, ifCloses, p + ": balanced ed-if markers");
+    for (const m of src.matchAll(/<!--ed-if:pub:([a-z0-9]+)-->/g)) assert.ok(c.content.pages[m[1]], `${p}: condition page ${m[1]}`);
   }
 });
 
 test("editing content re-renders only inside the marked regions; page structure and CSP stay put", () => {
   const c = committed();
-  c.content.pages.home.hero.claim = "A **new** claim with *style* and [a link](/collection/)";
+  c.content.pages.home.brand.material = "A **new** line with *style* and [a link](/collection/)";
   c.content.site.email = "studio@example.com";
-  c.content.pages.home.meta.title = "New home title";
+  c.content.pages.home.meta.title = "New landing title";
   const out = renderSite(c);
   const home = out["index.html"];
-  assert.match(home, /<!--ed:pages\.home\.hero\.claim-->A <strong>new<\/strong> claim with <em>style<\/em> and <a href="\/collection\/">a link<\/a><!--\/ed:pages\.home\.hero\.claim-->/);
-  assert.match(home, /<title>New home title<\/title>/);
-  assert.match(home, /<meta property="og:title" content="New home title">/);
-  assert.match(home, /<meta name="twitter:title" content="New home title">/);
+  assert.match(home, /<!--ed:pages\.home\.brand\.material-->A <strong>new<\/strong> line with <em>style<\/em> and <a href="\/collection\/">a link<\/a><!--\/ed:pages\.home\.brand\.material-->/);
+  assert.match(home, /<title>New landing title<\/title>/);
+  assert.match(home, /<meta property="og:title" content="New landing title">/);
+  assert.match(home, /<meta name="twitter:title" content="New landing title">/);
   assert.match(home, /mailto:studio@example\.com/);
   assert.doesNotMatch(home, /jaysteeljewelry@gmail\.com/);
   // everything outside a marker is untouched
@@ -378,24 +429,48 @@ test("editing content re-renders only inside the marked regions; page structure 
   assert.match(strip(home).replace(/<meta (?:name|property)="(?:og|twitter|description)[^>]*>/g, ""), /\S/);
 });
 
-test("loop regions render repeats and stay balanced", () => {
+test("loop regions render repeats and stay balanced: perks, social tiles, collection cards, menu and top bar", () => {
   const c = committed();
-  c.content.pages.links.perks = ["One", "Two", "Three"];
-  c.content.site.socials = c.content.site.socials.map((s) => ({ ...s, footer: s.id === "instagram", links: s.id === "tiktok" }));
+  c.content.pages.home.perks = ["One", "Two", "Three"];
+  c.content.site.socials = c.content.site.socials.map((s) => ({ ...s, footer: s.id === "instagram", landing: s.id === "tiktok" }));
   const out = renderSite(c);
-  const links = out["links/index.html"];
-  assert.equal((links.match(/<li>(?:One|Two|Three)<\/li>/g) || []).length, 3);
-  assert.match(links, /<li>Three<\/li>/);
-  const socHrefs = [...links.matchAll(/<a class="soc" href="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(socHrefs.length, 1, "only the one network ticked for the links page");
-  assert.match(socHrefs[0], /tiktok\.com/);
-  assert.doesNotMatch(links, /<a class="soc" href="[^"]*facebook/);
   const home = out["index.html"];
-  assert.match(home, /instagram\.com\/jaysteeljewelry/);
-  assert.doesNotMatch(home, /facebook\.com\/p\/Jay-Steel/);
+  assert.equal((home.match(/<li>(?:One|Two|Three)<\/li>/g) || []).length, 3);
+  assert.match(home, /<li>Three<\/li>/);
+  const socHrefs = [...home.matchAll(/<a class="soc" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(socHrefs.length, 1, "only the one network ticked for the landing page");
+  assert.match(socHrefs[0], /tiktok\.com/);
+  assert.doesNotMatch(home, /<a class="soc" href="[^"]*facebook/);
+
+  // Collection cards: every published piece in list order.
+  const col = { ...c, content: cloneJson(c.content) };
+  col.content.pages.collection = { ...col.content.pages.collection, published: true, menu: true };
+  col.collection = cloneJson(c.collection);
+  col.collection.pieces = col.collection.pieces.slice(0, 2);
+  col.collection.pieces[0].name = "First Featured Piece";
+  const colOut = renderSite(col)["collection/index.html"];
+  assert.equal((colOut.match(/class="piece-card piece-card--full"/g) || []).length, 2);
+  assert.match(colOut, /<h2 class="piece-card__name">First Featured Piece<\/h2>/);
+  assert.ok(colOut.indexOf("First Featured Piece") < colOut.indexOf(col.collection.pieces[1].name), "order follows the list");
+  assert.match(colOut, /<p class="piece-count" id="piece-count"[^>]*>2 pieces<\/p>/);
+
+  // Menu and top-bar loops: one entry per published + menu-enabled page.
+  const m = cloneJson(c);
+  m.content = cloneJson(c.content);
+  m.content.pages.collection.menu = false;
+  m.content.pages.markets.menu = true;
+  m.content.pages.circuit.menu = true;
+  const mo = renderSite(m);
+  const menu = mo["index.html"].slice(mo["index.html"].indexOf('<nav class="smenu"'), mo["index.html"].indexOf("</nav>", mo["index.html"].indexOf('<nav class="smenu"')));
+  assert.ok(!menu.includes('href="/collection/"'), "collection hidden from the menu");
+  assert.equal((menu.match(/href="\/markets\/"/g) || []).length, 1);
+  assert.equal((menu.match(/href="\/circuit\/"/g) || []).length, 1);
+  const top = mo["privacy/index.html"].match(/<nav class="sbar__nav" aria-label="Primary">([\s\S]*?)<\/nav>/)[1];
+  assert.ok(!top.includes('href="/collection/"'));
+  assert.ok(top.includes('href="/markets/"') && top.includes('href="/circuit/"'));
 });
 
-test("latest post is written to data/latest_post.json (home.js renders the card); page structure is untouched", () => {
+test("latest post is written to data/latest_post.json; the landing page does not embed it", () => {
   const c = committed();
   c.latest = { latest: null };
   const off = renderSite(c);
@@ -404,28 +479,56 @@ test("latest post is written to data/latest_post.json (home.js renders the card)
   const on = renderSite(c);
   assert.match(on["data/latest_post.json"], /See you Saturday/);
   assert.match(on["data/latest_post.json"], /instagram\.com\/p\/xyz\//);
-  assert.equal(on["index.html"], off["index.html"], "the home page markup does not embed the post");
-  // home.js knows how to say "Follow on Instagram" when latest is null and how to link a post when present
+  assert.equal(on["index.html"], off["index.html"], "the landing page markup does not embed the post");
+  assert.equal(on["sitemap.xml"], off["sitemap.xml"], "a stored post does not date any public page");
+  // The post file is still fetched by the retired home card script, kept as a module for later.
   const js = rd("assets/home.js");
-  assert.match(js, /Follow @JaySteelJewelry/);
   assert.match(js, /data\/latest_post\.json/);
 });
 
-test("collection loop renders the pieces in order and nowhere shows a price", () => {
-  const c = committed();
-  c.collection.pieces = c.collection.pieces.slice(0, 2);
-  c.collection.pieces[0].name = "First Featured Piece";
-  const out = renderSite(c);
-  const col = out["collection/index.html"];
-  assert.equal((col.match(/class="piece-card piece-card--full"/g) || []).length, 2);
-  assert.match(col, /<h2 class="piece-card__name">First Featured Piece<\/h2>/);
-  assert.ok(col.indexOf("First Featured Piece") < col.indexOf(c.collection.pieces[1].name), "order follows the list");
-  assert.match(col, /2 pieces/);
-  assert.doesNotMatch(col, /\$\d/);
-  assert.equal(out["data/collection.json"], JSON.stringify(c.collection, null, 2) + "\n");
+test("renderer honors visibility: unpublished pages render null, published pages follow the menu switch", () => {
+  const base = committed();
+  const all = allVisible(base.content);
+  // Unpublish collection: page is null, nothing links to it, sitemap drops it.
+  const c1 = cloneJson(base); c1.content = cloneJson(all);
+  c1.content.pages.collection = { ...c1.content.pages.collection, published: false, menu: false };
+  const o1 = renderSite(c1);
+  assert.equal(o1["collection/index.html"], null);
+  assert.ok(!o1["index.html"].includes('href="/collection/"'));
+  assert.ok(!o1["markets/index.html"].includes('href="/collection/"'));
+  assert.doesNotMatch(o1["sitemap.xml"], /\/collection\//);
+  // Publish collection but hide it from the menu: page exists, menu and footer links stay hidden, CTA shows.
+  const c2 = cloneJson(base); c2.content = cloneJson(all);
+  c2.content.pages.collection = { ...c2.content.pages.collection, published: true, menu: false };
+  const o2 = renderSite(c2);
+  assert.equal(typeof o2["collection/index.html"], "string");
+  assert.match(o2["index.html"], /href="\/collection\/"/);
+  const menu2 = o2["index.html"].slice(o2["index.html"].indexOf('<nav class="smenu"'), o2["index.html"].indexOf("</nav>", o2["index.html"].indexOf('<nav class="smenu"')));
+  assert.ok(!menu2.includes('href="/collection/"'));
+  const foot2 = o2["privacy/index.html"].slice(o2["privacy/index.html"].indexOf('<div class="sfoot">'));
+  assert.ok(!foot2.includes('href="/collection/"'));
+  assert.match(o2["sitemap.xml"], /\/collection\//);
+  // Unpublish markets: no page links to /markets/ and collection cards drop "See it in person".
+  const c3 = cloneJson(base); c3.content = cloneJson(all);
+  c3.content.pages.markets = { ...c3.content.pages.markets, published: false, menu: false };
+  const o3 = renderSite(c3);
+  assert.equal(o3["markets/index.html"], null);
+  for (const p of PAGES) if (typeof o3[p] === "string") assert.ok(!o3[p].includes('href="/markets/"'), p + " links to unpublished markets");
+  assert.ok(!o3["collection/index.html"].includes("See it in person"));
+  assert.doesNotMatch(o3["sitemap.xml"], /\/markets\//);
+  // Unpublish circuit and privacy: their links disappear from every page and the sitemap.
+  const c4 = cloneJson(base); c4.content = cloneJson(all);
+  c4.content.pages.circuit = { ...c4.content.pages.circuit, published: false, menu: false };
+  c4.content.pages.privacy = { ...c4.content.pages.privacy, published: false, menu: false };
+  const o4 = renderSite(c4);
+  assert.equal(o4["circuit/index.html"], null);
+  assert.equal(o4["privacy/index.html"], null);
+  for (const p of PAGES) if (typeof o4[p] === "string") { assert.ok(!o4[p].includes('href="/circuit/"'), p + " links to unpublished circuit"); assert.ok(!o4[p].includes('href="/privacy/"'), p + " links to unpublished privacy"); }
+  assert.doesNotMatch(o4["sitemap.xml"], /\/circuit\//);
+  assert.doesNotMatch(o4["sitemap.xml"], /\/privacy\//);
 });
 
-test("an unknown marker key or loop name throws instead of shipping broken HTML", () => {
+test("an unknown marker key, loop name or condition throws instead of shipping broken HTML", () => {
   const c = committed();
   c.pages["index.html"] = c.pages["index.html"].replace("</body>", "<!--ed:pages.home.nope-->x<!--/ed:pages.home.nope--></body>");
   assert.throws(() => renderSite(c), /content field missing/);
@@ -433,8 +536,14 @@ test("an unknown marker key or loop name throws instead of shipping broken HTML"
   c2.pages["index.html"] = c2.pages["index.html"].replace("</body>", "<!--ed-loop:nope-->x<!--/ed-loop:nope--></body>");
   assert.throws(() => renderSite(c2), /unknown loop region/);
   const c3 = committed();
-  c3.pages["index.html"] = c3.pages["index.html"].replace("</body>", "<!--ed:pages.home.hero.claim-->x</body>");
+  c3.pages["index.html"] = c3.pages["index.html"].replace("</body>", "<!--ed:pages.home.brand.material-->x</body>");
   assert.throws(() => renderSite(c3), /unbalanced/);
+  const c4 = committed();
+  c4.pages["index.html"] = c4.pages["index.html"].replace("</body>", "<!--ed-if:pub:nope-->x<!--/ed-if:pub:nope--></body>");
+  assert.throws(() => renderSite(c4), /unknown page in condition/);
+  const c5 = committed();
+  c5.pages["index.html"] = c5.pages["index.html"].replace("</body>", "<!--ed-if:nope-->x<!--/ed-if:nope--></body>");
+  assert.throws(() => renderSite(c5), /unknown edit condition/);
 });
 
 /* ---------------- uploads ---------------- */
@@ -476,11 +585,16 @@ test("upload parser checks kind, slug, size and magic bytes before anything is w
 
 function tempSite() {
   const dir = mkdtempSync(path.join(tmpdir(), "jsj-studio-"));
-  for (const rel of [...PAGES, ...DATA_FILES, ...baseCollection().pieces.flatMap((p) => [p.poster.slice(1), p.video.slice(1)])]) {
-    cpSync(path.join(R, rel), path.join(dir, rel));
-  }
+  const files = [
+    ...TEMPLATES,
+    ...DATA_FILES,
+    ...PAGES.filter((p) => existsSync(path.join(R, p))), // unpublished pages have no public file
+    ...baseCollection().pieces.flatMap((p) => [p.poster.slice(1), p.video.slice(1)]),
+  ];
+  for (const rel of new Set(files)) cpSync(path.join(R, rel), path.join(dir, rel));
   return dir;
 }
+const snapshot = (dir) => Object.fromEntries(MANAGED_FILES.map((f) => [f, existsSync(path.join(dir, f)) ? readFileSync(path.join(dir, f)) : null]));
 
 const envFor = (root, extra = {}) => ({
   ADMIN_PASSWORD_HASH: hashPassword("studio test password"),
@@ -601,7 +715,7 @@ test("local publish: no-op when unchanged, validation errors leave files untouch
     const env = envFor(dir);
     const cookie = await login(env);
     const store = createStore(env);
-    const before = Object.fromEntries(MANAGED_FILES.map((f) => [f, readFileSync(path.join(dir, f))]));
+    const before = snapshot(dir);
     const drafts = () => loadDrafts(store);
     const snap = await drafts();
     const committedDrafts = committed();
@@ -616,20 +730,21 @@ test("local publish: no-op when unchanged, validation errors leave files untouch
     assert.equal(adoptedEvents.managedBy, "studio");
     assert.equal(adoptedEvents.updated, snap.events.updated, "adopting the feed does not move updated");
     assert.deepEqual(adoptedEvents.events, snap.events.events);
-    for (const f of MANAGED_FILES) if (f !== "data/events.json") assert.ok(readFileSync(path.join(dir, f)).equals(before[f]), `${f} untouched on adoption`);
+    const afterSnap = snapshot(dir);
+    for (const f of MANAGED_FILES) if (f !== "data/events.json") assert.deepEqual(afterSnap[f], before[f], `${f} untouched on adoption`);
     const noop = await publishSite({ store, drafts: snap, today: "2026-12-22" });
     assert.equal(noop.ok, true);
     assert.deepEqual(noop.changed, [], "unchanged drafts write nothing");
-    const afterAdopt = Object.fromEntries(MANAGED_FILES.map((f) => [f, readFileSync(path.join(dir, f))]));
+    const afterAdopt = snapshot(dir);
 
     // 2. validation failure -> 400 with errors, nothing written
     const badDrafts = JSON.parse(JSON.stringify(snap));
-    badDrafts.content.pages.home.hero.claim = "Wholesale handmade square jewelry";
+    badDrafts.content.pages.home.brand.material = "Wholesale handmade square jewelry";
     const bad = await publishSite({ store, drafts: badDrafts });
     assert.equal(bad.ok, false);
     assert.equal(bad.status, 400);
     assert.ok(bad.errors.length > 0);
-    for (const f of MANAGED_FILES) assert.ok(readFileSync(path.join(dir, f)).equals(afterAdopt[f]), `${f} untouched on failure`);
+    assert.deepEqual(snapshot(dir), afterAdopt, "nothing written on validation failure");
 
     // 3. publishing a piece whose poster is missing from the repo is refused
     const noMedia = JSON.parse(JSON.stringify(snap));
@@ -646,23 +761,21 @@ test("local publish: no-op when unchanged, validation errors leave files untouch
     assert.equal(ni.ok, false);
     assert.match(ni.errors.join("\n"), /latest post: image/);
 
-    // 5. a real edit: email + page text + piece name + event + latest post
+    // 5. a real edit: email + landing copy + publish the collection with a renamed piece + event + latest post
     const edit = JSON.parse(JSON.stringify(snap));
     edit.content.site.email = "studio@example.com";
-    edit.content.pages.home.hero.claim = "New **claim** from Studio";
+    edit.content.pages.home.brand.material = "New **claim** from Studio";
+    edit.content.pages.collection = { ...edit.content.pages.collection, published: true, menu: true };
     edit.collection.pieces[0].name = "Renamed Piece";
     edit.events.events[0].name = "Edited Stop Name";
     edit.latest = { latest: { permalink: "https://www.instagram.com/p/newpost/", platform: "instagram", caption: "Fresh post", date: "2026-12-21T12:00:00Z" } };
     const res = await publishSite({ store, drafts: edit, today: "2026-12-22" });
     assert.equal(res.ok, true, JSON.stringify(res.errors || []));
     assert.equal(res.mode, "local");
-    assert.ok(res.changed.includes("index.html"));
-    assert.ok(res.changed.includes("data/content.json"));
-    assert.ok(res.changed.includes("data/collection.json"));
-    assert.ok(res.changed.includes("data/events.json"));
-    assert.ok(res.changed.includes("data/latest_post.json"));
-    assert.ok(res.changed.includes("season.ics"));
-    assert.ok(res.changed.includes("sitemap.xml"));
+    for (const f of ["index.html", "collection/index.html", "markets/index.html", "privacy/index.html", "shop/index.html", "404.html", "data/content.json", "data/collection.json", "data/events.json", "data/latest_post.json", "season.ics", "sitemap.xml"]) {
+      assert.ok(res.changed.includes(f), f + " changed");
+    }
+    assert.deepEqual(res.removed, []);
 
     const after = await drafts();
     assert.equal(after.content.site.email, "studio@example.com");
@@ -677,15 +790,49 @@ test("local publish: no-op when unchanged, validation errors leave files untouch
     assert.match(rd2(dir, "index.html"), /\/assets\/fonts/); // still a full page
     assert.ok(!rd2(dir, "index.html").includes("jaysteeljewelry@gmail.com"), "old email gone from home");
     assert.ok(!rd2(dir, "collection/index.html").includes("jaysteeljewelry@gmail.com"), "old email gone from collection mailto links");
-    // events.updated moved because the rows changed; approving nothing else left the allowlist alone
     assert.match(rd2(dir, "data/events.json"), /"managedBy": "studio"/);
 
     // published tree is now a fixpoint: a second publish changes nothing
     const again = await publishSite({ store, drafts: after, today: "2026-12-23" });
     assert.equal(again.ok, true);
     assert.deepEqual(again.changed, [], "second publish is a no-op");
+    assert.deepEqual(again.removed, []);
     // events.updated stays at the day the rows actually changed
     assert.equal((await drafts()).events.updated, "2026-12-22");
+
+    // 6. unpublish the collection: the public file is deleted, every link and the sitemap drop it, the template stays
+    const hide = JSON.parse(JSON.stringify(after));
+    hide.content.pages.collection = { ...hide.content.pages.collection, published: false, menu: false };
+    const un = await publishSite({ store, drafts: hide, today: "2026-12-23" });
+    assert.equal(un.ok, true, JSON.stringify(un.errors || []));
+    assert.deepEqual(un.removed, ["collection/index.html"]);
+    assert.ok(un.changed.includes("collection/index.html"));
+    assert.equal(existsSync(path.join(dir, "collection/index.html")), false, "unpublished page file is gone");
+    assert.equal(existsSync(path.join(dir, "collection")), false, "empty page folder is cleaned up");
+    assert.ok(existsSync(path.join(dir, "server/content/templates/collection/index.html")), "the template stays so the page can return");
+    assert.ok(!rd2(dir, "index.html").includes('href="/collection/"'), "collection CTA hidden");
+    assert.ok(!rd2(dir, "sitemap.xml").includes("/collection/"), "sitemap drops the page");
+    for (const f of ["index.html", "markets/index.html", "privacy/index.html", "shop/index.html", "404.html", "circuit/index.html"]) {
+      if (existsSync(path.join(dir, f))) assert.ok(!rd2(dir, f).includes('href="/collection/"'), f + " still links to the unpublished page");
+    }
+    const hiddenDrafts = await loadDrafts(store);
+    assert.equal(hiddenDrafts.content.pages.collection.published, false);
+    const noopHidden = await publishSite({ store, drafts: hiddenDrafts, today: "2026-12-23" });
+    assert.equal(noopHidden.ok, true);
+    assert.deepEqual(noopHidden.changed, [], "unpublished tree is a fixpoint too");
+
+    // 7. publishing it again (hidden from the menu) brings the page back without a menu entry
+    const back = JSON.parse(JSON.stringify(hiddenDrafts));
+    back.content.pages.collection = { ...back.content.pages.collection, published: true, menu: false };
+    const re = await publishSite({ store, drafts: back, today: "2026-12-24" });
+    assert.equal(re.ok, true, JSON.stringify(re.errors || []));
+    assert.ok(re.changed.includes("collection/index.html"));
+    assert.deepEqual(re.removed, []);
+    assert.match(rd2(dir, "collection/index.html"), /Renamed Piece/);
+    assert.match(rd2(dir, "index.html"), /href="\/collection\/"/, "landing CTA returns");
+    const menuBack = rd2(dir, "index.html").slice(rd2(dir, "index.html").indexOf('<nav class="smenu"'), rd2(dir, "index.html").indexOf("</nav>", rd2(dir, "index.html").indexOf('<nav class="smenu"')));
+    assert.ok(!menuBack.includes('href="/collection/"'), "menu stays off while Show in menu is unticked");
+    assert.ok(rd2(dir, "sitemap.xml").includes("/collection/"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -724,6 +871,7 @@ test("upload + publish through the HTTP handlers: upload commits the poster firs
 
     const store = createStore(env);
     const drafts = await loadDrafts(store);
+    drafts.content.pages.collection = { ...drafts.content.pages.collection, published: true, menu: true };
     drafts.collection.pieces.push({
       id: "new-reel-piece", name: "New Reel Piece", category: "necklaces", categoryLabel: "Necklace", material: "18K gold plated stainless steel",
       summary: "New piece from Studio", details: ["Detail one"], care: "wipe with a soft, dry cloth.", video: "/media/reels/web/new-reel-piece.mp4",
@@ -734,8 +882,9 @@ test("upload + publish through the HTTP handlers: upload commits the poster firs
     const body = await pub.json();
     assert.equal(body.ok, true);
     assert.ok(body.changed.includes("collection/index.html"));
+    assert.deepEqual(body.removed, []);
     assert.match(rd2(dir, "collection/index.html"), /New Reel Piece/);
-    assert.ok((rd2(dir, "index.html").match(/class="piece-card"/g) || []).length <= 3, "home rail never shows more than three cards");
+    assert.ok(!rd2(dir, "index.html").includes("class=\"piece-card\""), "the landing page has no piece cards to keep in sync");
     assert.match(rd2(dir, "data/collection.json"), /new-reel-piece/);
 
     // publish rejects unknown top-level draft keys and bad envelopes
@@ -763,13 +912,13 @@ test("latest post image upload + publish round trip", async () => {
     const store = createStore(env);
     const drafts = await loadDrafts(store);
     drafts.latest = { latest: { permalink: "https://www.facebook.com/jaysteeljewelry/posts/123", platform: "facebook", caption: "Weekend market", date: "2026-12-21T10:00:00Z", image: "/assets/latest/latest-post.webp", image_w: 1200, image_h: 1500 } };
-    const homeBefore = rd2(dir, "index.html");
+    const homeBefore = rd2(dir, "index.html"), sitemapBefore = rd2(dir, "sitemap.xml");
     const res = await publishSite({ store, drafts, today: "2026-12-22" });
     assert.equal(res.ok, true, JSON.stringify(res.errors || []));
     assert.match(rd2(dir, "data\/latest_post.json"), /Weekend market/);
     assert.match(rd2(dir, "data\/latest_post.json"), /\/assets\/latest\/latest-post\.webp/);
-    assert.equal(rd2(dir, "index.html"), homeBefore, "the post is fetched by home.js; the page shell stays the same");
-    assert.match(rd2(dir, "sitemap.xml"), /<lastmod>2026-12-21<\/lastmod>/);
+    assert.equal(rd2(dir, "index.html"), homeBefore, "the landing page does not embed the post; its shell stays the same");
+    assert.equal(rd2(dir, "sitemap.xml"), sitemapBefore, "a stored post dates no public page");
     assert.ok(existsSync(path.join(dir, "assets/latest/latest-post.webp")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -828,16 +977,20 @@ test("GitHub store reads contents and commits one atomic tree on publish (mock A
   assert.equal(getCall.search, "?ref=main");
 
   calls.length = 0;
-  const res = await store.writeFiles({ "index.html": "<html>new</html>", "data/content.json": '{"v":1}' }, "Update site content from Studio");
+  // A null value deletes the path (unpublished page): tree entry with sha: null, no blob uploaded.
+  const res = await store.writeFiles({ "index.html": "<html>new</html>", "data/content.json": '{"v":1}', "collection/index.html": null }, "Update site content from Studio");
   assert.equal(res.commit, "4".repeat(40));
   assert.equal(res.url, `https://github.com/JaySteelJewelry/jaysteeljewelry.github.io/commit/${"4".repeat(40)}`);
+  assert.deepEqual(res.written, ["index.html", "data/content.json"]);
+  assert.deepEqual(res.removed, ["collection/index.html"]);
   const order = calls.map((c) => `${c.method} ${c.path.replace(/^\/repos\/[^/]+\/[^/]+/, "")}`);
   assert.deepEqual(order.slice(0, 2), ["GET /git/ref/heads/main", `GET /git/commits/${headSha}`]);
-  assert.equal(calls.filter((c) => c.path.endsWith("/git/blobs")).length, 2, "one blob per changed file");
+  assert.equal(calls.filter((c) => c.path.endsWith("/git/blobs")).length, 2, "one blob per written file, none for a deletion");
   const treeCall = calls.find((c) => c.path.endsWith("/git/trees"));
   assert.equal(treeCall.body.base_tree, treeSha);
-  assert.equal(treeCall.body.tree.length, 2);
+  assert.equal(treeCall.body.tree.length, 3);
   assert.ok(treeCall.body.tree.every((t) => t.mode === "100644" && t.type === "blob"));
+  assert.deepEqual(treeCall.body.tree.find((t) => t.path === "collection/index.html"), { path: "collection/index.html", mode: "100644", type: "blob", sha: null });
   const commitCall = calls.find((c) => c.path.endsWith("/git/commits") && c.method === "POST");
   assert.equal(commitCall.body.parents[0], headSha);
   assert.equal(commitCall.body.message, "Update site content from Studio");
@@ -868,7 +1021,8 @@ test("GitHub store reads contents and commits one atomic tree on publish (mock A
 test("GitHub publish path works end-to-end through publishSite with mocked reads (no writes when unchanged)", async () => {
   const c = committed();
   const baseFiles = {
-    ...Object.fromEntries(PAGES.map((p) => [p, rd(p)])),
+    ...Object.fromEntries(TEMPLATES.map((t) => [t, rd(t)])),
+    ...Object.fromEntries(PAGES.filter((p) => existsSync(path.join(R, p))).map((p) => [p, rd(p)])),
     ...Object.fromEntries(DATA_FILES.map((f) => [f, rd(f)])),
     ...Object.fromEntries(baseCollection().pieces.flatMap((p) => [p.poster.slice(1), p.video.slice(1)]).map((rel) => [rel, "binary"])),
   };
@@ -907,11 +1061,14 @@ test("GitHub publish path works end-to-end through publishSite with mocked reads
   calls.length = 0;
   const edited = JSON.parse(JSON.stringify(drafts));
   edited.content.site.footerBlurb = "A freshly edited footer blurb for every page.";
+  edited.content.pages.collection = { ...edited.content.pages.collection, published: true, menu: true };
   const res = await publishSite({ store, drafts: edited, today: "2026-12-22" });
   assert.equal(res.ok, true, JSON.stringify(res.errors || []));
   assert.equal(res.mode, "github");
   assert.equal(res.commit, "9".repeat(40));
+  assert.deepEqual(res.removed, []);
   assert.ok(res.changed.includes("index.html"));
+  assert.ok(res.changed.includes("collection/index.html"));
   assert.ok(res.changed.includes("data/content.json"));
   const writes = calls.filter((x) => x.method === "POST" || x.method === "PATCH");
   assert.equal(writes.filter((x) => x.path.endsWith("/git/blobs")).length, res.changed.length, "only changed files become blobs");
@@ -919,6 +1076,23 @@ test("GitHub publish path works end-to-end through publishSite with mocked reads
   assert.equal(writes.filter((x) => x.method === "PATCH").length, 1, "one ref update");
   const treeCall = writes.find((x) => x.path.endsWith("/git/trees"));
   assert.ok(treeCall.body.tree.every((t) => res.changed.includes(t.path)));
+
+  // The mock store is stateless: copy what the last publish wrote into baseFiles so the next read sees it.
+  const afterEdit = renderSite({ pages: templates(), content: edited.content, collection: edited.collection, events: adopted.events, approved: edited.approved, latest: edited.latest });
+  for (const rel of res.changed) baseFiles[rel] = afterEdit[rel];
+
+  // Unpublishing the collection deletes its public file in the same atomic commit (tree entry sha: null).
+  calls.length = 0;
+  const hidden = JSON.parse(JSON.stringify(edited));
+  hidden.content.pages.collection = { ...hidden.content.pages.collection, published: false, menu: false };
+  const res2 = await publishSite({ store, drafts: hidden, today: "2026-12-23" });
+  assert.equal(res2.ok, true, JSON.stringify(res2.errors || []));
+  assert.deepEqual(res2.removed, ["collection/index.html"]);
+  assert.ok(res2.changed.includes("collection/index.html"));
+  const w2 = calls.filter((x) => x.method === "POST" || x.method === "PATCH");
+  assert.equal(w2.filter((x) => x.path.endsWith("/git/blobs")).length, res2.changed.length - 1, "no blob for the deleted page file");
+  const t2 = w2.find((x) => x.path.endsWith("/git/trees")).body.tree;
+  assert.deepEqual(t2.find((t) => t.path === "collection/index.html"), { path: "collection/index.html", mode: "100644", type: "blob", sha: null });
 });
 
 test("admin UI is self-contained: CSP lock, no inline script/style, no external resources, versioned assets", () => {
