@@ -111,7 +111,7 @@
   var STAR = "M12 3.6l2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.9z";
   var SHARE = "M12 2l4 4-1.4 1.4L13 5.8V15h-2V5.8L9.4 7.4 8 6zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1z";
 
-  var ev = { events: [], saved: [], next: null, products: [] };
+  var ev = { events: [], past: [], pastTotal: 0, saved: [], next: null, pieces: [] };
   var $ = function (id) { return document.getElementById(id); };
   var cdEl, liveTimer = null;
 
@@ -179,16 +179,23 @@
   function renderNext() {
     var e = ev.next;
     cdEl = $("cd");
-    var name = $("next-h"), meta = $("next-meta"), acts = $("acts"), sr = $("cd-sr");
+    var name = $("next-h"), meta = $("next-meta"), acts = $("acts"), sr = $("cd-sr"), kicker = $("next-kicker");
+    if (kicker) kicker.textContent = e ? "Next stop" : "Season status";
     acts.textContent = "";
     if (!e) {
-      name.textContent = "New dates coming soon";
-      meta.textContent = "Follow @jaysteeljewelry on Instagram — dates land there first.";
+      var year = ev.past.length ? ev.past[0].date.slice(0, 4) : "";
+      name.textContent = year ? "The " + year + " season has wrapped." : "New dates coming soon";
+      meta.textContent = ev.past.length
+        ? ev.pastTotal + " public stops are in the books. New dates are coming soon — join the list and we'll tell you where we'll be next."
+        : "Follow @jaysteeljewelry on Instagram — dates land there first.";
       cdEl.hidden = true;
-      var ig = el("a", "btn btn--ink"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
-      ig.appendChild(el("span", null, "Follow on Instagram"));
-      acts.appendChild(ig);
-      sr.textContent = "No confirmed dates right now.";
+      var join = el("a", "btn btn--ink"); join.href = "/markets/#notify";
+      join.appendChild(el("span", null, "Get dates by email")); acts.appendChild(join);
+      var coll = el("a", "btn"); coll.href = "/collection/";
+      coll.appendChild(el("span", null, "Explore the collection")); acts.appendChild(coll);
+      var ig = el("a", "btn"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
+      ig.appendChild(el("span", null, "Follow on Instagram")); acts.appendChild(ig);
+      sr.textContent = ev.past.length ? "The season has wrapped. New dates are coming soon." : "No confirmed dates right now.";
       return;
     }
     cdEl.hidden = false;
@@ -236,15 +243,43 @@
     return li;
   }
 
+  function pastStub(e) {
+    var li = el("li", "stub stub--past");
+    var d = new Date(e.date + "T12:00:00Z");
+    var date = el("div", "stub__date"); date.setAttribute("aria-hidden", "true");
+    date.appendChild(el("span", "stub__dow", ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getUTCDay()]));
+    date.appendChild(el("span", "stub__day", String(d.getUTCDate())));
+    date.appendChild(el("span", "stub__mon", ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getUTCMonth()]));
+    var body = el("div", "stub__body");
+    body.appendChild(el("h3", "stub__name", core.displayName(e.name)));
+    body.appendChild(el("p", "stub__meta", core.dateRange(e)));
+    var place = core.place(e);
+    if (place) body.appendChild(el("p", "stub__meta", place));
+    body.appendChild(el("p", "stub__meta", core.hours(e) + " ET"));
+    li.appendChild(date); li.appendChild(body);
+    return li;
+  }
+
   function renderSeason() {
-    var box = $("season"), state = $("season-state"), count = $("season-count");
+    var box = $("season"), state = $("season-state"), count = $("season-count"), title = $("season-title");
     box.textContent = "";
-    count.textContent = ev.events.length ? ev.events.length + (ev.events.length === 1 ? " stop" : " stops") : "";
     if (!ev.events.length) {
+      if (ev.past.length) {
+        if (title) title.textContent = "Recently on the circuit";
+        count.textContent = ev.past.length + (ev.past.length === 1 ? " stop" : " stops");
+        state.hidden = false;
+        state.textContent = "No confirmed dates ahead right now. Here is where " + (ev.past[0].date ? "the " + ev.past[0].date.slice(0, 4) + " season" : "the season") + " took us.";
+        ev.past.forEach(function (e) { box.appendChild(pastStub(e)); });
+        return;
+      }
+      if (title) title.textContent = "The season";
+      count.textContent = "";
       state.hidden = false;
       state.textContent = "No confirmed dates yet. New stops appear here the moment they're booked.";
       return;
     }
+    if (title) title.textContent = "The season";
+    count.textContent = ev.events.length + (ev.events.length === 1 ? " stop" : " stops");
     state.hidden = true;
     ev.events.forEach(function (e, i) { box.appendChild(stub(e, i === 0)); });
   }
@@ -276,10 +311,10 @@
   }
 
   function renderBring() {
-    var piece = $("bring-piece"), stop = $("bring-stop");
+    var piece = $("bring-piece"), stop = $("bring-stop"), btn = $("bring-btn"), note = $("bring-note");
     piece.textContent = "";
-    (ev.products.length ? ev.products : ["Any piece"]).forEach(function (p) {
-      var name = typeof p === "string" ? p : String(p.name || p.sku);
+    (ev.pieces.length ? ev.pieces : ["Any piece"]).forEach(function (p) {
+      var name = typeof p === "string" ? p : String(p.name || p.id);
       var o = el("option", null, name); o.value = name; piece.appendChild(o);
     });
     stop.textContent = "";
@@ -289,6 +324,11 @@
     });
     if (!ev.events.length) {
       var o = el("option", null, "No stops scheduled yet"); o.value = ""; stop.appendChild(o);
+    }
+    if (btn) btn.disabled = !ev.events.length;
+    if (note) {
+      if (!ev.events.length) { note.hidden = false; note.textContent = "No stops are scheduled right now. New dates are coming soon."; }
+      else { note.hidden = true; note.textContent = ""; }
     }
   }
 
@@ -333,9 +373,11 @@
     }, Promise.reject(new Error("start")));
 
     return Promise.all([eventsP, approvedP]).then(function (v) {
-      var feed = v[0];
-      var list = core.pickEvents(core.usableEvents(feed.json), null, v[1].json);
+      var feed = v[0], usable = core.usableEvents(feed.json);
+      var list = core.pickEvents(usable, null, v[1].json);
+      var past = core.pickPast(usable, null, v[1].json, 0);
       ev.events = list; ev.next = list[0] || null;
+      ev.past = past.slice(0, 6); ev.pastTotal = past.length;
       renderNext(); renderSeason(); renderMine(); renderBring();
       $("bring-form").hidden = false;
       if (feed.fromCache) showFreshness("cached");
@@ -352,9 +394,9 @@
 
     loadSeason();
 
-    getJSON("/products.json").then(function (r) {
-      var list = r.json && Array.isArray(r.json.products) ? r.json.products : [];
-      ev.products = list.map(function (p) { return { sku: p.sku || "", name: p.name || "" }; }).filter(function (p) { return p.name; });
+    getJSON("/data/collection.json").then(function (r) {
+      var list = r.json && Array.isArray(r.json.pieces) ? r.json.pieces : [];
+      ev.pieces = list.map(function (p) { return { id: p.id || "", name: p.name || "" }; }).filter(function (p) { return p.name; });
       renderBring();
     }).catch(function () {});
 
@@ -366,6 +408,7 @@
       var piece = $("bring-piece").value || "Any piece";
       var note = $("bring-note");
       note.hidden = false;
+      note.textContent = "Opening your email app with the request ready to send.";
       window.location.href = requestMailto(piece, stop);
       setTimeout(function () { note.hidden = true; }, 4000);
     });
