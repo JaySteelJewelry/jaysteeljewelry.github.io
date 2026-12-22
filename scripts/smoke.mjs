@@ -20,8 +20,8 @@
    Read-only GETs, no dependencies, no credentials. Pages can take ~40 s to publish, so a failed
    check is retried a few times before the run is allowed to fail.
 
-   The checks are exported (`check`, `originFromEnv`) so test/smoke.test.mjs can run them offline
-   against a fake fetch; running this file directly still runs the live check and exits. */
+   The checks are exported (`check`) so test/smoke.test.mjs can run them offline against a fake fetch
+   and an explicit environment; running this file directly still runs the live check and exits. */
 
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -35,10 +35,10 @@ const core = createRequire(import.meta.url)("../assets/events-core.js");
 const PRODUCTION_ORIGIN = "https://jaysteeljewelry.github.io";
 
 /** The origin to test: SMOKE_ORIGIN (a local or preview host) when set, else the live site. */
-export function originFromEnv(env = process.env) {
+function originFromEnv(env = process.env) {
   return (env.SMOKE_ORIGIN || PRODUCTION_ORIGIN).replace(/\/+$/, "");
 }
-const ORIGIN = originFromEnv(process.env);
+const ORIGIN = originFromEnv();
 const TRIES = Number(process.env.SMOKE_TRIES || 8);
 const WAIT_MS = Number(process.env.SMOKE_WAIT_MS || 15000);
 // Always published, never hideable in Studio. Every other public page is checked through the live sitemap.
@@ -46,8 +46,9 @@ const PAGES = ["/", "/404.html"];
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-/** One smoke pass. `origin` and `fetchImpl` can be replaced so tests run offline. */
-export async function check({ origin = ORIGIN, fetchImpl = fetch, note = () => {} } = {}) {
+/** One smoke pass. `env` and `fetchImpl` can be replaced so tests run offline. */
+export async function check({ env = process.env, fetchImpl = fetch, note = () => {} } = {}) {
+  const origin = originFromEnv(env);
   const get = async (path) => {
     const res = await fetchImpl(origin + path, { redirect: "follow", headers: { "cache-control": "no-cache" } });
     return { status: res.status, type: res.headers.get("content-type") || "", body: await res.text() };
@@ -77,18 +78,17 @@ export async function check({ origin = ORIGIN, fetchImpl = fetch, note = () => {
   if (sm.status !== 200) bad.push(`/sitemap.xml -> HTTP ${sm.status}`);
   else {
     const locs = [...sm.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    let listsLanding = false;
-    const listedLinks = [];
+    let listsLanding = false, listsLinks = false;
     for (const loc of locs) {
       let u;
       try { u = new URL(loc); } catch { bad.push(`/sitemap.xml has an invalid <loc>: ${loc}`); continue; }
       if (SITE && u.origin !== SITE) { bad.push(`/sitemap.xml lists ${loc}, outside the site origin ${SITE}`); continue; }
       if (u.pathname === "/") listsLanding = true;
-      if (u.pathname.startsWith("/links/")) { listedLinks.push(loc); continue; }
+      if (u.pathname.startsWith("/links/")) { listsLinks = true; continue; }
       if (!PAGES.includes(u.pathname)) await checkPage(u.pathname);
     }
     if (!listsLanding) bad.push("/sitemap.xml does not list the landing page");
-    if (listedLinks.length) bad.push("/sitemap.xml still lists the retired /links/");
+    if (listsLinks) bad.push("/sitemap.xml still lists the retired /links/");
   }
   // The old /links/ tab is gone: its address must be a 404 now.
   const oldLinks = await get("/links/");
