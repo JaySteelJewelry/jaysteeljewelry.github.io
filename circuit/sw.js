@@ -1,12 +1,12 @@
 /* THE CIRCUIT service worker — the app shell is cached so the season opens instantly and works with no
    signal (markets are outdoors; the wifi is not). The market data itself is network-first, with the last
    good copy kept as the offline fallback. */
-const VERSION = "jsj-circuit-7270b65d";
+const VERSION = "jsj-circuit-b237c253";
 const SHELL = [
   "./",
-  "circuit.css?v=2421db32",
-  "app.js?v=3089ac8c",
-  "/assets/events-core.js?v=4356ba68",
+  "circuit.css?v=98e05012",
+  "app.js?v=4cb00d01",
+  "/assets/events-core.js?v=f23b59f8",
   "/assets/mark-steel-96.png",
   "/assets/icon-192.png",
   "/assets/fonts/montserrat.woff2",
@@ -24,7 +24,7 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-const isData = (url) => /\/data\/(events|approved_events)\.json$/.test(url.pathname) || url.hostname === "raw.githubusercontent.com";
+const isData = (url) => /\/data\/(events|approved_events|collection)\.json$/.test(url.pathname) || url.hostname === "raw.githubusercontent.com";
 
 /* Tag a cached answer so the page can tell "synced just now" from "showing the copy we saved". Without this
    a cache hit on a dead network looks exactly like a fresh sync, and the footer says so. */

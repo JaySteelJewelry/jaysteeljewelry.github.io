@@ -5,9 +5,12 @@
  * That is exactly how the season remembered 2026-11-09 for a fortnight while the feed moved on.
  * So every <lastmod> here is read from the data behind that page:
  *
- *   /          the next market (data/events.json `updated`) and the latest post (data/latest_post.json)
- *   /links/    the season it lists            — data/events.json `updated`
- *   /circuit/  the same season, in the app     — data/events.json `updated`
+ *   /             next market + latest post + collection (whichever is newest)
+ *   /collection/  the six-piece lookbook       — data/collection.json `updated`
+ *   /markets/     the season and its archive   — data/events.json `updated`
+ *   /links/       the season it lists          — data/events.json `updated`
+ *   /circuit/     the same season, in the app  — data/events.json `updated`
+ *   /privacy/     no shipped data date, so no <lastmod> at all
  *
  * "As of" means the day the file says it was updated, via the same feedAsOf/postAsOf helpers the
  * freshness check uses — never the file's mtime, which is the checkout time on CI and a lie.
@@ -21,20 +24,23 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { feedAsOf, postAsOf } from "./freshness.mjs";
+import { feedAsOf, postAsOf, collectionAsOf } from "./freshness.mjs";
 
 const R = new URL("../", import.meta.url);
 export const ORIGIN = "https://jaysteeljewelry.github.io";
 
 /* Which shipped file dates each page. Editorial (changefreq/priority), not derived. */
 export const PAGES = [
-  { path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed", "post"] },
+  { path: "/", changefreq: "weekly", priority: "1.0", sources: ["feed", "post", "collection"] },
+  { path: "/collection/", changefreq: "monthly", priority: "0.9", sources: ["collection"] },
+  { path: "/markets/", changefreq: "weekly", priority: "0.9", sources: ["feed"] },
   { path: "/links/", changefreq: "weekly", priority: "0.8", sources: ["feed"] },
   { path: "/circuit/", changefreq: "daily", priority: "0.6", sources: ["feed"] },
+  { path: "/privacy/", changefreq: "yearly", priority: "0.3", sources: [] },
 ];
 
-const HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json and data/latest_post.json: each <lastmod>
-     is the day that page's own data says it changed, so it cannot go stale the way a typed date does.
+const HEADER = `<!-- Written by scripts/sitemap.mjs from data/events.json, data/latest_post.json and data/collection.json:
+     each <lastmod> is the day that page's own data says it changed, so it cannot go stale the way a typed date does.
      /shop/ is noindex and /jaysteel-hq/ is disallowed in robots.txt, so neither is listed.
      npm run sitemap rewrites this file; npm run check:sitemap fails when it is behind the data. -->`;
 
@@ -44,8 +50,8 @@ function newest(days) {
 }
 
 /** The lastmod each page should carry, given the shipped data. Pure. */
-export function lastmods({ feed, post } = {}) {
-  const days = { feed: feedAsOf(feed), post: postAsOf(post) };
+export function lastmods({ feed, post, collection } = {}) {
+  const days = { feed: feedAsOf(feed), post: postAsOf(post), collection: collectionAsOf(collection) };
   return PAGES.map((page) => ({
     path: page.path,
     lastmod: newest(page.sources.map((source) => days[source])),
@@ -74,7 +80,7 @@ export function buildSitemap(data) {
   ].join("\n");
 }
 
-/** The two files the dates come from. A missing latest post is a valid state (the page says "follow us"). */
+/** The files the dates come from. A missing latest post is a valid state (the page says "follow us"). */
 export function readShipped() {
   const read = (path) => {
     try {
@@ -84,7 +90,7 @@ export function readShipped() {
       throw new Error(`${path}: ${e.message}`);
     }
   };
-  return { feed: read("data/events.json"), post: read("data/latest_post.json") };
+  return { feed: read("data/events.json"), post: read("data/latest_post.json"), collection: read("data/collection.json") };
 }
 
 /** The text sitemap.xml should have right now. */
@@ -128,7 +134,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Another source still dates the page (a missing latest post is a valid state), so there is no gap.
     if (d.lastmod || !d.missing.length) continue;
     const why = d.missing
-      .map((s) => (s === "feed" ? "data/events.json has no `updated`" : "data/latest_post.json has no post date"))
+      .map((s) => (s === "feed" ? "data/events.json has no `updated`" : s === "collection" ? "data/collection.json has no `updated`" : "data/latest_post.json has no post date"))
       .join(", ");
     console.error(`  ⚠ ${d.path} gets no <lastmod>: ${why}`);
   }

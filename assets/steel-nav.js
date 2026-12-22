@@ -45,7 +45,7 @@
   function apply(t) {
     var eff = t === "auto" ? (mq && mq.matches ? "light" : "dark") : t, d = document.documentElement;
     d.setAttribute("data-theme", eff); d.setAttribute("data-theme-pref", t);
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", eff === "light" ? "#ECEEF1" : "#0E0F11");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", eff === "light" ? "#F6F1E8" : "#0B0B0D");
   }
   var box = document.createElement("div"); box.className = "stheme"; box.setAttribute("role", "radiogroup"); box.setAttribute("aria-labelledby", "stheme-l");
   var lbl = document.createElement("span"); lbl.className = "stheme__l"; lbl.id = "stheme-l"; lbl.textContent = "Theme"; box.appendChild(lbl);

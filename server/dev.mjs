@@ -31,6 +31,8 @@ const TYPES = {
   ".webp": "image/webp",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
@@ -77,6 +79,14 @@ async function serveStatic(req, res) {
     res.writeHead(200, { "content-type": type, "cache-control": "no-cache", "x-content-type-options": "nosniff" });
     res.end(body);
   } catch {
+    // Browser navigations get the real 404 page; missing assets and API calls stay plain text.
+    if (req.headers.accept && /\btext\/html\b/.test(req.headers.accept)) {
+      try {
+        const page = await readFile(join(ROOT, "404.html"));
+        res.writeHead(404, { "content-type": TYPES[".html"], "cache-control": "no-cache", "x-content-type-options": "nosniff" });
+        res.end(page); return;
+      } catch { /* fall through to plain text */ }
+    }
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("not found");
   }
 }

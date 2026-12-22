@@ -54,6 +54,11 @@ export function feedAsOf(feed) {
   return ymd(feed && feed.updated);
 }
 
+/** The day the collection lookbook says it was updated — the date the collection page renders from. */
+export function collectionAsOf(collection) {
+  return ymd(collection && collection.updated);
+}
+
 /** The row a visitor sees: enough to tell whether the vendored copy is still the same season, without
     caring about the internal fields (notes, fees, contacts) upstream keeps for itself. A raw row
     carries an address and a published one a city; cityOf reads either. */

@@ -1,7 +1,7 @@
 /* JAY STEEL JEWELRY — "Find us at" calendar for the link-in-bio page.
    The market rules (approval gate, no Hyatt Place, no Park Street, venue + city only) live once in
-   /assets/events-core.js, shared with the home page; this file adds the calendar layout, the .ics
-   download and the Google Calendar link. Built with DOM nodes + textContent only (data is never
+   /assets/events-core.js, shared with the home page and the Circuit; this file adds the calendar layout,
+   the .ics download and the Google Calendar link. Built with DOM nodes + textContent only (data is never
    parsed as markup). */
 (function (root) {
   "use strict";
@@ -11,6 +11,10 @@
     "/data/events.json",
     "https://raw.githubusercontent.com/JaySteelJewelry/jaysteel-market-logistics-app/main/data/events.json",
     "https://jaysteeljewelry.github.io/jaysteel-market-logistics-app/data/events.json"
+  ];
+  var APPROVED = [
+    "/data/approved_events.json",
+    "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json"
   ];
   var PAGE = "https://jaysteeljewelry.github.io/links/";
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -67,10 +71,10 @@
     return li;
   }
 
-  function render(box, events) {
+  function render(box, events, past) {
     box.textContent = ""; box.setAttribute("aria-busy", "false");
-    if (!events.length) { empty(box); return; }
-    // Luis (Nov 3 2026): one date at a time — the next one; it rolls to the following event when it ends.
+    if (!events.length) { empty(box, past || []); return; }
+    // One date at a time — the next one; it rolls to the following event when it ends.
     var e = events[0], d = new Date(e.date + "T12:00:00Z");
     box.appendChild(el("h3", "month", MONTHS[d.getUTCMonth()] + " " + d.getUTCFullYear()));
     var ul = el("ul", "events"); ul.setAttribute("role", "list");
@@ -81,25 +85,54 @@
     note.appendChild(ig); note.appendChild(document.createTextNode(" always has the latest."));
     box.appendChild(note);
   }
-  function empty(box) {
+  /* Off-season is an honest state, not an error: say the season wrapped, how many public stops are in
+     the books, and send visitors to the archive and the email list for new dates. */
+  function empty(box, past) {
     box.textContent = ""; box.setAttribute("aria-busy", "false");
-    var p = el("p", "cal__state"); p.appendChild(el("strong", null, "New dates coming soon"));
-    p.appendChild(document.createTextNode("Follow "));
-    var a = el("a", null, "@jaysteeljewelry on Instagram"); a.href = "https://www.instagram.com/jaysteeljewelry/"; a.target = "_blank"; a.rel = "noopener noreferrer";
-    p.appendChild(a); p.appendChild(document.createTextNode(" to hear first."));
-    box.appendChild(p);
+    var wrap = el("div", "cal__state cal__off");
+    wrap.appendChild(el("p", "cal__off-kicker", "Season update"));
+    if (past.length) {
+      var year = String(past[0].date || "").slice(0, 4);
+      wrap.appendChild(el("strong", "cal__off-title", year ? "The " + year + " season has wrapped." : "New dates coming soon."));
+      wrap.appendChild(el("p", "cal__off-copy", past.length + " public " + (past.length === 1 ? "stop is" : "stops are") + " in the books. New dates are being confirmed now — follow along and we'll announce them here first."));
+    } else {
+      wrap.appendChild(el("strong", "cal__off-title", "New dates coming soon."));
+      wrap.appendChild(el("p", "cal__off-copy", "Follow along and we'll announce new stops here first."));
+    }
+    var acts = el("div", "cal__off-actions");
+    var ig = el("a", "btn btn--gold", "Follow on Instagram"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
+    var more = el("a", "btn btn--line", "Markets & archive"); more.href = "/markets/";
+    acts.appendChild(ig); acts.appendChild(more);
+    wrap.appendChild(acts);
+    box.appendChild(wrap);
   }
-  function load(i) {
-    if (i >= SOURCES.length) return Promise.reject(new Error("no source"));
+  /* A failed feed is not the off-season: say the calendar could not load instead of claiming no dates exist. */
+  function failed(box) {
+    box.textContent = ""; box.setAttribute("aria-busy", "false");
+    var wrap = el("div", "cal__state cal__off");
+    wrap.appendChild(el("p", "cal__off-kicker", "Season update"));
+    wrap.appendChild(el("strong", "cal__off-title", "We couldn't load the season just now."));
+    wrap.appendChild(el("p", "cal__off-copy", "Check your connection and try again, or email jaysteeljewelry@gmail.com for the latest dates."));
+    var acts = el("div", "cal__off-actions");
+    var ig = el("a", "btn btn--gold", "Check Instagram"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
+    var mail = el("a", "btn btn--line", "Email us for dates"); mail.href = "mailto:jaysteeljewelry@gmail.com";
+    acts.appendChild(ig); acts.appendChild(mail);
+    wrap.appendChild(acts);
+    box.appendChild(wrap);
+  }
+  function load(urls, i) {
+    i = i || 0;
+    if (i >= urls.length) return Promise.reject(new Error("no source"));
     var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var t = setTimeout(function () { if (ctl) ctl.abort(); }, 9000);
-    return fetch(SOURCES[i], { cache: "no-cache", signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .catch(function () { clearTimeout(t); return load(i + 1); });
+    return fetch(urls[i], { cache: "no-cache", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) { clearTimeout(t); return data; },
+        function () { clearTimeout(t); return load(urls, i + 1); });
   }
 
   var api = {
-    pickEvents: core.pickEvents, buildICS: buildICS, googleURL: googleURL,
+    pickEvents: core.pickEvents, pickPast: core.pickPast, buildICS: buildICS, googleURL: googleURL,
     place: core.place, displayName: core.displayName, hours: core.hours, SHOW_STATUSES: core.SHOW_STATUSES
   };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
@@ -108,7 +141,11 @@
   var yr = document.getElementById("yr"); if (yr) yr.textContent = String(new Date().getFullYear());
   var box = document.getElementById("cal");
   if (!box) return;
-  if (!root.fetch) { empty(box); return; }
-  var appr = fetch("/data/approved_events.json?t=" + Date.now(), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
-  Promise.all([load(0), appr]).then(function (v) { render(box, core.pickEvents(core.usableEvents(v[0]), null, v[1])); }).catch(function () { empty(box); });
+  if (!root.fetch) { failed(box); return; }
+  Promise.all([
+    load(SOURCES, 0),
+    load(APPROVED, 0).catch(function () { return { ids: [] }; })
+  ]).then(function (v) {
+    render(box, core.pickEvents(core.usableEvents(v[0]), null, v[1]), core.pickPast(core.usableEvents(v[0]), null, v[1], 0));
+  }).catch(function () { failed(box); });
 })(typeof window !== "undefined" ? window : globalThis);

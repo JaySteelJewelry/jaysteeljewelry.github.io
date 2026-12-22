@@ -26,7 +26,7 @@ const core = createRequire(import.meta.url)("../assets/events-core.js");
 const ORIGIN = (process.env.SMOKE_ORIGIN || "https://jaysteeljewelry.github.io").replace(/\/+$/, "");
 const TRIES = Number(process.env.SMOKE_TRIES || 8);
 const WAIT_MS = Number(process.env.SMOKE_WAIT_MS || 15000);
-const PAGES = ["/", "/links/", "/circuit/", "/shop/", "/404.html"];
+const PAGES = ["/", "/collection/", "/markets/", "/links/", "/circuit/", "/privacy/", "/shop/", "/404.html"];
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 

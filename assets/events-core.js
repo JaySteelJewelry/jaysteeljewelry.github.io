@@ -78,11 +78,9 @@
     return shortDate(e.date) + " – " + shortDate(last);
   }
 
-  /* The rule for what the public sees. `includePast` exists for /season.ics: the subscription lists the
-     whole season, not only the days still ahead, so the file depends on the feed and not on the clock. */
-  function pickEvents(data, now, approved, opts) {
-    now = now || nowET();
-    var includePast = !!(opts && opts.includePast);
+  /* Every stop the public may see, in calendar order. No clock here: pickEvents and pickPast decide
+     which side of today a stop falls on. Approval gate, exclusions and dedupe live in this one place. */
+  function publicEvents(data, approved) {
     var ok = {}; (Array.isArray(approved) ? approved : (approved && approved.ids) || []).forEach(function (x) { ok[String(x)] = 1; });
     var list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
     var seen = {};
@@ -94,15 +92,40 @@
       if (/^park-street-/i.test(String(e.id || ""))) return false;   // Luis said no to Park Street
       if (/declined|cancel/.test(st) || SHOW_STATUSES.indexOf(st) === -1) return false;
       if (EXCLUDE.test([e.name, e.venue, e.address, e.city, e.series, e.id].join(" "))) return false;
-      var last = isDate(e.endDate) ? e.endDate : e.date;
-      if (!includePast) {
-        if (last < now.date) return false;
-        if (last === now.date && isTime(e.end) && e.end <= now.time) return false;
-      }
       var key = e.id || (e.date + e.name);
       if (seen[key]) return false; seen[key] = 1;
       return true;
     }).sort(function (a, b) { return (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")); });
+  }
+  /* The last day a stop occupies: endDate when it is a real later day, otherwise its start day. */
+  function lastDay(e) { return isDate(e.endDate) && e.endDate > e.date ? e.endDate : e.date; }
+
+  /* The rule for what the public sees. `includePast` exists for /season.ics: the subscription lists the
+     whole season, not only the days still ahead, so the file depends on the feed and not on the clock. */
+  function pickEvents(data, now, approved, opts) {
+    now = now || nowET();
+    var includePast = !!(opts && opts.includePast);
+    return publicEvents(data, approved).filter(function (e) {
+      if (includePast) return true;
+      var last = lastDay(e);
+      if (last < now.date) return false;
+      if (last === now.date && isTime(e.end) && e.end <= now.time) return false;
+      return true;
+    });
+  }
+
+  /* The season already lived: public stops whose last day is behind us, newest first. The home page,
+     the links page, the markets archive and the Circuit app all use this so an empty season still has a
+     truthful story to tell. `limit` <= 0 returns every past stop. */
+  function pickPast(data, now, approved, limit) {
+    now = now || nowET();
+    var ended = publicEvents(data, approved).filter(function (e) {
+      var last = lastDay(e);
+      if (last < now.date) return true;
+      return last === now.date && isTime(e.end) && e.end <= now.time;
+    }).reverse();
+    var n = Number(limit);
+    return n > 0 ? ended.slice(0, n) : ended;
   }
 
   /* ---------- feed validation ----------
@@ -318,7 +341,7 @@
     TZ: TZ, SHOW_STATUSES: SHOW_STATUSES,
     nowET: nowET, isDate: isDate, isTime: isTime, realDate: realDate, realTime: realTime, validateEvents: validateEvents, usableEvents: usableEvents,
     displayName: displayName, cityOf: cityOf, place: place,
-    fmtTime: fmtTime, hours: hours, dateRange: dateRange, shortDate: shortDate, pickEvents: pickEvents,
+    fmtTime: fmtTime, hours: hours, dateRange: dateRange, shortDate: shortDate, pickEvents: pickEvents, pickPast: pickPast,
     icsEsc: icsEsc, foldLine: foldLine, addDays: addDays, compact: compact, daysBetween: daysBetween,
     buildICS: buildICS, buildSeasonICS: buildSeasonICS, googleURL: googleURL, LINKS_PAGE: LINKS_PAGE,
     etOffset: etOffset, eventSchema: eventSchema

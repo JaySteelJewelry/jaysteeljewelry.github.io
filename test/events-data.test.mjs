@@ -132,15 +132,15 @@ test("the feed lives in this repo and every page reads it first", () => {
     "and must show something while the season is live",
   );
 
-  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["circuit", "circuit/app.js"]]) {
+  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
     const src = rd(file);
     const local = src.indexOf("/data/events.json");
     assert.ok(local > 0, page + " must read the vendored feed");
     assert.ok(local < src.indexOf("raw.githubusercontent.com"), page + ": the vendored copy comes first");
   }
 
-  // The worker must recognise the vendored feed as market data, or the app loses its offline copy.
-  assert.match(rd("circuit/sw.js"), /\\\/data\\\/\(events\|approved_events\)\\\.json\$/, "worker treats data/*.json as data");
+  // The worker must recognise the vendored feed (and the collection lookbook) as data, or the app loses its offline copy.
+  assert.ok(rd("circuit/sw.js").includes("(events|approved_events|collection)"), "worker treats data/*.json as data");
 });
 
 test("the season calendar holds every public stop, one timezone, no streets", async () => {
@@ -216,10 +216,13 @@ test("the published feed carries only public fields", async () => {
 test("every page validates before it filters", () => {
   // Three pages read the same hand-edited feed; all three run the validator before pickEvents, so a typo
   // cannot reach the public site through whichever page happens to be cached.
-  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["circuit", "circuit/app.js"]]) {
+  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
     const src = rd(file);
-    // Only validated entries may reach the filter, so the validator is the argument to pickEvents.
-    assert.match(src, /core\.pickEvents\(core\.usableEvents\(/, page + " must validate before picking");
+    // Only validated entries may reach the filter: either the validator is the argument to pickEvents,
+    // or a local holds the validated list that pickEvents reads.
+    const direct = /core\.pickEvents\(core\.usableEvents\(/.test(src);
+    const aliased = /var [^;\n]*\busable = core\.usableEvents\(/.test(src) && /core\.pickEvents\(usable\b/.test(src);
+    assert.ok(direct || aliased, page + " must validate before picking");
   }
 });
 

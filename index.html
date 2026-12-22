@@ -5,49 +5,55 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="color-scheme" content="dark light">
-	<meta name="theme-color" content="#0E0F11">
-	<!-- GitHub Pages cannot send headers, so the policy lives here. style-src needs 'unsafe-inline' only because /ptr.js injects its own small stylesheet. -->
-	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://raw.githubusercontent.com https://jaysteeljewelry.github.io; form-action 'none'">
-	<script src="/assets/theme-init.js?v=2c1f0848"></script>
+	<meta name="theme-color" content="#0B0B0D">
+	<!-- GitHub Pages cannot send headers, so the policy lives here. 'unsafe-inline' styles are only for /ptr.js. -->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://jaysteeljewelry.github.io; manifest-src 'self'; form-action 'none'">
+	<script src="/assets/theme-init.js?v=83acc97f"></script>
 	<link rel="icon" href="/favicon.ico" sizes="any">
 	<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 	<link rel="manifest" href="/manifest.webmanifest">
 	<link rel="preload" href="/assets/fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
-	<link rel="stylesheet" href="/assets/steel.css?v=810287c3">
+	<link rel="preload" href="/assets/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="/assets/steel.css?v=db4874d0">
+	<link rel="stylesheet" href="/assets/flagship.css?v=98268837">
 	<link rel="alternate" type="text/calendar" title="JAY STEEL JEWELRY — the season" href="/season.ics">
-	<title>JAY STEEL JEWELRY</title>
-	<meta name="description" content="JAY STEEL JEWELRY (@JaySteelJewelry): hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. See our next market and latest post.">
+	<title>JAY STEEL JEWELRY — Hypoallergenic, non-tarnish jewelry | Jacksonville, FL</title>
+	<meta name="description" content="JAY STEEL JEWELRY (@JaySteelJewelry): hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Explore the collection and find the next market in Jacksonville, FL.">
 	<link rel="canonical" href="https://jaysteeljewelry.github.io/">
 	<meta property="og:type" content="website">
 	<meta property="og:site_name" content="JAY STEEL JEWELRY">
-	<meta property="og:title" content="JAY STEEL JEWELRY">
-	<meta property="og:description" content="Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver.">
+	<meta property="og:title" content="JAY STEEL JEWELRY — Shine that stays.">
+	<meta property="og:description" content="Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Explore the collection and find us at a market.">
 	<meta property="og:url" content="https://jaysteeljewelry.github.io/">
 	<meta property="og:image" content="https://jaysteeljewelry.github.io/assets/og-steel.jpg">
 	<meta property="og:image:width" content="1200">
 	<meta property="og:image:height" content="630">
 	<meta property="og:image:alt" content="JAY STEEL JEWELRY silver chain-link JS logo">
 	<meta name="twitter:card" content="summary_large_image">
-	<meta name="twitter:title" content="JAY STEEL JEWELRY">
+	<meta name="twitter:title" content="JAY STEEL JEWELRY — Shine that stays.">
 	<meta name="twitter:description" content="Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver.">
 	<meta name="twitter:image" content="https://jaysteeljewelry.github.io/assets/og-steel.jpg">
-	<link rel="stylesheet" href="/assets/home-steel.css?v=ca88afd8">
 </head>
 
-<body>
+<body class="page">
 	<a class="skip" href="#main">Skip to content</a>
 	<header class="sbar">
 		<div class="sbar__in">
-			<a class="sbar__brand" href="#top" aria-label="JAY STEEL JEWELRY home">
+			<a class="sbar__brand" href="/" aria-label="JAY STEEL JEWELRY home">
 				<picture>
 					<source srcset="/assets/mark-steel-96.webp" type="image/webp"><img src="/assets/mark-steel-96.png" alt="" width="96" height="92">
 				</picture><span>JAY STEEL</span>
 			</a>
+			<nav class="sbar__nav" aria-label="Primary">
+				<a href="/collection/">Collection</a>
+				<a href="/markets/">Markets</a>
+				<a href="#contact">Contact</a>
+			</nav>
 			<div class="sbar__tools">
 				<button class="sbar__burger" id="smenu-btn" type="button" aria-expanded="false" aria-controls="smenu" aria-label="Open menu"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
 						<path d="M4 7h16M4 12h16M4 17h16" />
-					</svg></button>
+					</svg><span class="sbar__menu-lbl">Menu</span></button>
 			</div>
 		</div>
 	</header>
@@ -55,16 +61,18 @@
 	<nav class="smenu" id="smenu" aria-label="Menu" hidden>
 		<div class="smenu__head"><span class="smenu__title">Menu</span><button class="smenu__close" id="smenu-close" type="button" aria-label="Close menu">×</button></div>
 		<ul>
-			<li><a href="#market"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+			<li><a href="/collection/"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+							<path d="M12 3 4 9l8 12 8-12-8-6z" />
+							<path d="M4 9h16M9 9l3 12 3-12" />
+						</svg></span><span class="smenu__lbl">The Collection</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
+			<li><a href="/markets/"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
 							<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
 							<circle cx="12" cy="9.5" r="2.5" />
-						</svg></span><span class="smenu__lbl">Next market</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
-			<li><a href="#latest"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-							<rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
-							<circle cx="12" cy="12" r="4" />
-							<circle cx="17.2" cy="6.8" r=".6" />
-						</svg></span><span class="smenu__lbl">Latest post</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
-			<li><a href="/circuit/"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3.5 8.5A2.5 2.5 0 0 0 6 6h12a2.5 2.5 0 0 0 2.5 2.5v2A2.5 2.5 0 0 0 18 13a2.5 2.5 0 0 0 2.5 2.5v2A2.5 2.5 0 0 0 18 20H6a2.5 2.5 0 0 0-2.5-2.5v-2A2.5 2.5 0 0 0 6 13a2.5 2.5 0 0 0-2.5-2.5z"/><path d="M14 7v10"/></svg></span><span class="smenu__lbl">The Circuit</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
+						</svg></span><span class="smenu__lbl">Markets &amp; pop-ups</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
+			<li><a href="/circuit/"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+							<path d="M3.5 8.5A2.5 2.5 0 0 0 6 6h12a2.5 2.5 0 0 0 2.5 2.5v2A2.5 2.5 0 0 0 18 13a2.5 2.5 0 0 0 2.5 2.5v2A2.5 2.5 0 0 0 18 20H6a2.5 2.5 0 0 0-2.5-2.5v-2A2.5 2.5 0 0 0 6 13a2.5 2.5 0 0 0-2.5-2.5z" />
+							<path d="M14 7v10" />
+						</svg></span><span class="smenu__lbl">The Circuit</span><span class="smenu__arr" aria-hidden="true">›</span></a></li>
 			<li><a href="/links/"><span class="smenu__ic"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
 							<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
 							<path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
@@ -81,96 +89,330 @@
 		<p class="smenu__foot">© 2026 JAY STEEL JEWELRY</p>
 	</nav>
 
-	<main id="main" class="hm">
+	<main id="main">
 		<section class="hero" id="top" aria-labelledby="brand-h">
-			<div class="hero__mark">
-				<picture>
-					<source srcset="/assets/mark-steel.webp" type="image/webp"><img src="/assets/mark-steel.png" width="660" height="630" alt="JS chain-link logo" fetchpriority="high">
-				</picture>
-			</div>
-			<h1 id="brand-h" class="hero__name">JAY STEEL JEWELRY</h1>
-			<p class="hero__handle">@JaySteelJewelry</p>
-			<p class="hero__line">Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver.</p>
-		</section>
-
-		<section class="blk" id="market" aria-labelledby="market-h">
-			<h2 id="market-h" class="blk__h">Next market</h2>
-							<div class="card nm" id="nm" aria-live="polite" aria-busy="true">
-					<p class="nm__state">Loading the next date…</p>
-				</div>
-				<div class="cal-sub">
-					<p class="cal-sub__lede">Every confirmed date in your own calendar, updated as dates are added.</p>
-					<ul class="cal-sub__row" role="list">
-						<li><a class="cal-sub__b" href="webcal://jaysteeljewelry.github.io/season.ics">Apple Calendar</a></li>
-						<li><a class="cal-sub__b" href="https://calendar.google.com/calendar/render?cid=webcal%3A%2F%2Fjaysteeljewelry.github.io%2Fseason.ics" target="_blank" rel="noopener noreferrer">Google Calendar</a></li>
-						<li><a class="cal-sub__b" href="/season.ics" type="text/calendar" download="jay-steel-season.ics">Download .ics</a></li>
+			<div class="container hero__grid">
+				<div class="hero__copy">
+					<p class="eyebrow">Jacksonville, Florida · Jewelry for real life</p>
+					<h1 class="hero__name" id="brand-h"><span>JAY STEEL</span> <em>JEWELRY</em></h1>
+					<p class="hero__claim">Shine that stays.</p>
+					<p class="hero__lede">Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver.</p>
+					<div class="hero__cta">
+						<a class="btn btn--gold" href="/collection/">Explore the collection</a>
+						<a class="btn btn--line" href="#markets">Find us at a market</a>
+					</div>
+					<ul class="stats" aria-label="Materials at a glance">
+						<li><span>Finish</span><b>18K gold plating</b></li>
+						<li><span>Base</span><b>316L stainless steel</b></li>
+						<li><span>Also</span><b>Gold-filled</b></li>
+						<li><span>And</span><b>925 sterling silver</b></li>
 					</ul>
 				</div>
-			</section>
-
-		<section class="blk" id="latest" aria-labelledby="latest-h">
-			<h2 id="latest-h" class="blk__h">Latest post</h2>
-			<div class="card lp" id="lp" aria-live="polite" aria-busy="true">
-				<p class="lp__state">Loading…</p>
-			</div>
-			<noscript>
-				<p class="lp__state"><a href="https://www.instagram.com/jaysteeljewelry/">Follow @JaySteelJewelry on Instagram</a></p>
-			</noscript>
-		</section>
-
-		<section class="blk" id="list" aria-labelledby="list-h">
-			<h2 id="list-h" class="blk__h">Market dates by email</h2>
-			<div class="card su">
-				<p class="su__lede">A short note when new dates are confirmed. No spam, and you can leave the list any time.</p>
-				<form class="su__form" id="sform" novalidate>
-					<label class="su__sr" for="sf-email">Email address</label>
-					<input id="sf-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" placeholder="you@example.com">
-					<button class="hbtn hbtn--solid" type="submit">Join the list</button>
-				</form>
-				<p class="su__note" id="sf-note" role="status" aria-live="polite">We keep your address only to send market dates. It is never sold or shared.</p>
-				<noscript><p class="su__note">Add yourself by emailing <a href="mailto:jaysteeljewelry@gmail.com?subject=Add%20me%20to%20the%20market%20list">jaysteeljewelry@gmail.com</a>.</p></noscript>
+				<figure class="hero__media">
+					<video class="reel" muted loop playsinline preload="none" poster="/media/reels/web/gold-cuban-chain.jpg" data-reel aria-hidden="true" tabindex="-1">
+						<source src="/media/reels/web/gold-cuban-chain.mp4" type="video/mp4">
+					</video>
+					<figcaption class="reel-cap"><a href="/collection/#gold-cuban-chain"><span class="reel-cap__name">The Cuban Chain</span><span class="reel-cap__meta">18K gold plating over 316L stainless steel</span></a></figcaption>
+				</figure>
 			</div>
 		</section>
 
-		<section class="blk" id="contact" aria-labelledby="contact-h">
-			<h2 id="contact-h" class="blk__h">Contact</h2>
-			<div class="card ct">
-				<p class="ct__sub">Questions about a piece or an event? Write us and we’ll answer by email.</p>
-				<p class="cnote">Nothing is sent to or stored on this site: the form opens your own email app with the message ready to send.</p>
-				<form class="cform" id="cform" novalidate>
-					<div class="cfield"><label for="cf-name">Name</label><input id="cf-name" name="name" type="text" autocomplete="name" required maxlength="80"><span class="cerr" id="cf-name-err" role="alert"></span></div>
-					<div class="cfield"><label for="cf-email">Email</label><input id="cf-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="120"><span class="cerr" id="cf-email-err" role="alert"></span></div>
-					<div class="cfield"><label for="cf-topic">Subject</label><select id="cf-topic" name="topic" required>
-							<option value="" selected disabled>Choose one</option>
-							<option>General question</option>
-							<option>Order or product question</option>
-							<option>Custom request</option>
-							<option>Events</option>
-						</select><span class="cerr" id="cf-topic-err" role="alert"></span></div>
-					<div class="cfield"><label for="cf-msg">Message</label><textarea id="cf-msg" name="message" rows="5" required maxlength="3000"></textarea><span class="cerr" id="cf-msg-err" role="alert"></span></div>
-					<button class="hbtn hbtn--solid cbtn" type="submit"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-							<rect x="3" y="5" width="18" height="14" rx="2" />
-							<path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
-						</svg><span>Create email</span></button>
-					<p class="cnote" id="cf-note" hidden>Your email app should open with the message ready. Just hit send. Didn’t open? <a id="cf-fallback" href="mailto:jaysteeljewelry@gmail.com">Tap here</a> or copy our address below.</p>
-				</form>
-				<div class="cdirect">
-					<span>or email us directly:</span>
-					<a href="mailto:jaysteeljewelry@gmail.com" class="cdirect__addr">jaysteeljewelry@gmail.com</a>
-					<button type="button" class="ccopy" id="cf-copy" data-email="jaysteeljewelry@gmail.com">Copy</button>
+		<div class="strip" aria-label="Why JAY STEEL">
+			<ul class="strip__in">
+				<li>Hypoallergenic</li>
+				<li>Non-tarnish</li>
+				<li>18K gold plating</li>
+				<li>316L stainless steel</li>
+			</ul>
+		</div>
+
+		<section class="section" id="collection-preview" aria-labelledby="collection-h">
+			<div class="container">
+				<div class="section-head">
+					<div class="section-head__row">
+						<div>
+							<p class="eyebrow">The Collection · Six pieces</p>
+							<h2 id="collection-h">Pieces to wear, not to save for later.</h2>
+						</div>
+						<a class="btn btn--line" href="/collection/">See all six pieces</a>
+					</div>
+					<p>Chains, hoops, bracelets and a matching set — each chosen for its finish, its weight and how it catches the light. See them in motion, then come try one on.</p>
+				</div>
+				<div class="rail">
+					<article class="piece-card">
+						<div class="piece-card__media">
+							<video class="reel" muted loop playsinline preload="none" poster="/media/reels/web/gold-cuban-chain.jpg" data-reel aria-hidden="true" tabindex="-1">
+								<source src="/media/reels/web/gold-cuban-chain.mp4" type="video/mp4">
+							</video><span class="piece-card__cat">Necklace</span>
+						</div>
+						<div class="piece-card__body">
+							<p class="piece-card__index">01</p>
+							<h3 class="piece-card__name"><a href="/collection/#gold-cuban-chain">Gold Cuban Chain</a></h3>
+							<p class="piece-card__mat">18K gold plating over 316L stainless steel</p>
+							<p class="piece-card__desc">Close-set curb links with real presence. Layer two, or let one do the talking.</p>
+							<a class="piece-card__link" href="/collection/#gold-cuban-chain">View piece <span aria-hidden="true">→</span></a>
+						</div>
+					</article>
+					<article class="piece-card">
+						<div class="piece-card__media">
+							<video class="reel" muted loop playsinline preload="none" poster="/media/reels/web/necklace-earring-gift-set.jpg" data-reel aria-hidden="true" tabindex="-1">
+								<source src="/media/reels/web/necklace-earring-gift-set.mp4" type="video/mp4">
+							</video><span class="piece-card__cat">Gift set</span>
+						</div>
+						<div class="piece-card__body">
+							<p class="piece-card__index">02</p>
+							<h3 class="piece-card__name"><a href="/collection/#necklace-earring-gift-set">Necklace + Earring Gift Set</a></h3>
+							<p class="piece-card__mat">18K gold plating over 316L stainless steel</p>
+							<p class="piece-card__desc">An open-drop pendant on a twisted chain, paired with matching earrings.</p>
+							<a class="piece-card__link" href="/collection/#necklace-earring-gift-set">View piece <span aria-hidden="true">→</span></a>
+						</div>
+					</article>
+					<article class="piece-card">
+						<div class="piece-card__media">
+							<video class="reel" muted loop playsinline preload="none" poster="/media/reels/web/chunky-hoop-earrings.jpg" data-reel aria-hidden="true" tabindex="-1">
+								<source src="/media/reels/web/chunky-hoop-earrings.mp4" type="video/mp4">
+							</video><span class="piece-card__cat">Earrings</span>
+						</div>
+						<div class="piece-card__body">
+							<p class="piece-card__index">03</p>
+							<h3 class="piece-card__name"><a href="/collection/#chunky-hoop-earrings">Chunky Hoop Earrings</a></h3>
+							<p class="piece-card__mat">Gold-tone and steel finishes over 316L stainless steel</p>
+							<p class="piece-card__desc">A rounded, sculpted hoop with a polished curve that catches the light.</p>
+							<a class="piece-card__link" href="/collection/#chunky-hoop-earrings">View piece <span aria-hidden="true">→</span></a>
+						</div>
+					</article>
 				</div>
 			</div>
 		</section>
 
-		<footer class="hfoot">
-			<p>© <span id="yr">2026</span> JAY STEEL JEWELRY</p>
-		</footer>
+		<section class="section section--line" id="standard" aria-labelledby="standard-h">
+			<div class="container standard__grid">
+				<div class="standard__copy">
+					<p class="eyebrow">Our standard</p>
+					<h2 id="standard-h">The material is the point.</h2>
+					<p>We work in metals that hold up to real life: 316L stainless steel, 18K gold plating, gold-filled and 925 sterling silver. The result is jewelry that is hypoallergenic and non-tarnish, without a delicate-care ritual.</p>
+					<p>Every piece is made in one of three material families. That is the whole list — no mystery finishes, and nothing that needs babying to look good.</p>
+					<a class="btn btn--line" href="/collection/">Meet the pieces</a>
+				</div>
+				<div class="standard__panel">
+					<div class="standard__seal">
+						<img src="/assets/logo.png" width="720" height="548" alt="" loading="lazy">
+						<span>Built to be worn.<br>Chosen to last.</span>
+					</div>
+					<div class="metal">
+						<span class="metal__num">01</span>
+						<div>
+							<h3>18K gold plating over 316L stainless steel</h3>
+							<p>A warm gold finish on a strong, low-reaction stainless steel base.</p>
+						</div>
+					</div>
+					<div class="metal">
+						<span class="metal__num">02</span>
+						<div>
+							<h3>Gold-filled</h3>
+							<p>A thick layer of gold bonded to a base metal, for lasting color and warmth.</p>
+						</div>
+					</div>
+					<div class="metal">
+						<span class="metal__num">03</span>
+						<div>
+							<h3>925 sterling silver</h3>
+							<p>Classic sterling silver with a brighter, cooler shine.</p>
+						</div>
+					</div>
+					<p class="care"><strong>Keep it bright:</strong> wipe with a soft, dry cloth. Keep pieces away from perfume, lotion and pool water, and store them dry.</p>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section--line" id="markets" aria-labelledby="markets-h">
+			<div class="container">
+				<div class="section-head">
+					<div class="section-head__row">
+						<div>
+							<p class="eyebrow">Markets &amp; pop-ups</p>
+							<h2 id="markets-h">Find us in person.</h2>
+						</div>
+						<a class="btn btn--line" href="/markets/">Market calendar</a>
+					</div>
+					<p>Try pieces on, see the finishes in daylight, and ask us anything. Here is the next stop and the latest update on the season.</p>
+				</div>
+				<div class="market-grid">
+					<div class="nm-slot" id="nm" aria-live="polite" aria-busy="true">
+						<div class="card nm"><p class="nm__state">Checking the season…</p></div>
+					</div>
+					<aside class="cal-sub" aria-labelledby="cal-h">
+						<h3 class="cal-sub__title" id="cal-h">Put the season in your calendar</h3>
+						<p class="cal-sub__lede">Every confirmed public stop, updated as dates are added. Subscribe once and the new dates come to you.</p>
+						<ul class="cal-sub__row" role="list">
+							<li><a class="cal-sub__b" href="webcal://jaysteeljewelry.github.io/season.ics">Apple Calendar</a></li>
+							<li><a class="cal-sub__b" href="https://calendar.google.com/calendar/render?cid=webcal%3A%2F%2Fjaysteeljewelry.github.io%2Fseason.ics" target="_blank" rel="noopener noreferrer">Google Calendar</a></li>
+							<li><a class="cal-sub__b" href="/season.ics" type="text/calendar" download="jay-steel-season.ics">Download .ics</a></li>
+						</ul>
+					</aside>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section--line" id="latest" aria-labelledby="latest-h">
+			<div class="container">
+				<div class="section-head">
+					<p class="eyebrow">Latest post &amp; email</p>
+					<h2 id="latest-h">Fresh from the table.</h2>
+				</div>
+				<div class="duo">
+					<div class="card lp lp--empty" id="lp" aria-live="polite" aria-busy="true">
+						<p class="lp__state">Loading the latest post…</p>
+					</div>
+					<div class="signup-panel" id="list">
+						<p class="eyebrow">Market dates by email</p>
+						<h3>Be first to know where we'll be.</h3>
+						<p>A short note when new dates are confirmed — plus the first look at new pieces. No spam, and you can leave the list any time.</p>
+						<form class="su__form" id="sform" data-source="home" novalidate>
+							<label class="sr" for="sf-email">Email address</label>
+							<input id="sf-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" placeholder="you@example.com">
+							<button class="btn btn--gold" type="submit">Join the list</button>
+						</form>
+						<p class="su__note" id="sf-note" role="status" aria-live="polite">We keep your address only to send market dates and first looks. It is never sold or shared. Read our <a href="/privacy/">privacy note</a>.</p>
+						<noscript>
+							<p class="su__note">Add yourself by emailing <a href="mailto:jaysteeljewelry@gmail.com?subject=Add%20me%20to%20the%20JAY%20STEEL%20list">jaysteeljewelry@gmail.com</a>.</p>
+						</noscript>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section--line" id="faq" aria-labelledby="faq-h">
+			<div class="container">
+				<div class="section-head">
+					<p class="eyebrow">Good to know</p>
+					<h2 id="faq-h">Questions, answered.</h2>
+				</div>
+				<div class="faq">
+					<details>
+						<summary>Is JAY STEEL jewelry hypoallergenic?</summary>
+						<div class="faq__a">
+							<p>Yes. Our pieces are made with 316L stainless steel, gold-filled and 925 sterling silver, finished with 18K gold plating where noted. They are designed for sensitive skin.</p>
+						</div>
+					</details>
+					<details>
+						<summary>Will the finish tarnish?</summary>
+						<div class="faq__a">
+							<p>Our jewelry is non-tarnish by design. To keep the finish bright, wipe it with a soft, dry cloth and keep it away from perfume, lotion and pool water. Store pieces dry and separate from harder metals.</p>
+						</div>
+					</details>
+					<details>
+						<summary>Can I buy online?</summary>
+						<div class="faq__a">
+							<p>Not right now. Online checkout is paused while we focus on markets and new pieces. Join the email list for the reopening, or <a href="#contact">write to us</a> about a piece you have in mind.</p>
+						</div>
+					</details>
+					<details>
+						<summary>Where can I see a piece in person?</summary>
+						<div class="faq__a">
+							<p>At our markets and pop-ups around Jacksonville and beyond. Check the <a href="/markets/">market calendar</a> for upcoming dates and the full season archive. You can also <a href="#contact">email us</a> and ask us to bring a specific piece to a stop.</p>
+						</div>
+					</details>
+					<details>
+						<summary>Can you hold a piece or take a custom request?</summary>
+						<div class="faq__a">
+							<p>Yes. Email us the piece and the market you plan to visit, and we will confirm what we can bring. We also take a small number of custom requests — choose “Custom request” in the contact form below.</p>
+						</div>
+					</details>
+					<details>
+						<summary>How do I hear about new dates?</summary>
+						<div class="faq__a">
+							<p>Two ways: subscribe to the season calendar (Apple Calendar, Google Calendar or the .ics download) and it updates as dates are added, or join the email list above. Instagram always has the latest too.</p>
+						</div>
+					</details>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section--line" id="contact" aria-labelledby="contact-h">
+			<div class="container contact-grid">
+				<div>
+					<p class="eyebrow">Contact</p>
+					<h2 id="contact-h">Ask us anything.</h2>
+					<p class="ct__sub">Questions about a piece, a custom request or an event? Write us and we'll answer by email.</p>
+					<div class="cdirect">
+						<span>Email us directly:</span>
+						<a href="mailto:jaysteeljewelry@gmail.com" class="cdirect__addr">jaysteeljewelry@gmail.com</a>
+						<button type="button" class="ccopy" id="cf-copy" data-email="jaysteeljewelry@gmail.com">Copy</button>
+					</div>
+				</div>
+				<div class="contact-card">
+					<p class="cnote">Nothing is sent to or stored on this site: the form opens your own email app with the message ready to send.</p>
+					<form class="cform" id="cform" novalidate>
+						<div class="cfield"><label for="cf-name">Name</label><input id="cf-name" name="name" type="text" autocomplete="name" required maxlength="80"><span class="cerr" id="cf-name-err" role="alert"></span></div>
+						<div class="cfield"><label for="cf-email">Email</label><input id="cf-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="120"><span class="cerr" id="cf-email-err" role="alert"></span></div>
+						<div class="cfield"><label for="cf-topic">Subject</label><select id="cf-topic" name="topic" required>
+								<option value="" selected disabled>Choose one</option>
+								<option>General question</option>
+								<option>Order or product question</option>
+								<option>Custom request</option>
+								<option>Events</option>
+							</select><span class="cerr" id="cf-topic-err" role="alert"></span></div>
+						<div class="cfield"><label for="cf-msg">Message</label><textarea id="cf-msg" name="message" rows="5" required maxlength="3000"></textarea><span class="cerr" id="cf-msg-err" role="alert"></span></div>
+						<button class="btn btn--gold cbtn" type="submit"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+								<rect x="3" y="5" width="18" height="14" rx="2" />
+								<path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+							</svg><span>Create email</span></button>
+						<p class="cnote" id="cf-note" hidden>Your email app should open with the message ready. Just hit send. Didn’t open? <a id="cf-fallback" href="mailto:jaysteeljewelry@gmail.com">Tap here</a> or copy our address.</p>
+					</form>
+				</div>
+			</div>
+		</section>
 	</main>
-	<script src="/assets/events-core.js?v=4356ba68" defer></script>
-	<script src="/assets/home.js?v=be0c0b1c" defer></script>
+
+	<footer class="sfoot">
+		<div class="container">
+			<div class="sfoot__grid">
+				<div>
+					<a class="sfoot__brand" href="/" aria-label="JAY STEEL JEWELRY home">
+						<picture><source srcset="/assets/mark-steel-96.webp" type="image/webp"><img src="/assets/mark-steel-96.png" alt="" width="96" height="92"></picture><span>JAY STEEL JEWELRY</span>
+					</a>
+					<p class="sfoot__blurb">Hypoallergenic, non-tarnish jewelry in 18K gold plating over 316L stainless steel, gold-filled and 925 sterling silver. Found in person around Jacksonville, FL.</p>
+				</div>
+				<div>
+					<p class="sfoot__title">Explore</p>
+					<ul class="sfoot__links">
+						<li><a href="/collection/">The Collection</a></li>
+						<li><a href="/markets/">Markets &amp; pop-ups</a></li>
+						<li><a href="#faq">Questions</a></li>
+					</ul>
+				</div>
+				<div>
+					<p class="sfoot__title">Help</p>
+					<ul class="sfoot__links">
+						<li><a href="#contact">Contact</a></li>
+						<li><a href="/privacy/">Privacy &amp; accessibility</a></li>
+						<li><a href="mailto:jaysteeljewelry@gmail.com">Email us</a></li>
+					</ul>
+				</div>
+				<div>
+					<p class="sfoot__title">Follow</p>
+					<ul class="sfoot__links">
+						<li><a href="https://www.instagram.com/jaysteeljewelry/" target="_blank" rel="noopener noreferrer">Instagram</a></li>
+						<li><a href="https://www.tiktok.com/@jaysteeljewelry" target="_blank" rel="noopener noreferrer">TikTok</a></li>
+						<li><a href="https://www.facebook.com/p/Jay-Steel-Jewelry-61579350315729/" target="_blank" rel="noopener noreferrer">Facebook</a></li>
+						<li><a href="https://www.threads.com/@jaysteeljewelry" target="_blank" rel="noopener noreferrer">Threads</a></li>
+					</ul>
+				</div>
+			</div>
+			<div class="sfoot__base">
+				<p>© <span id="yr">2026</span> JAY STEEL JEWELRY · Jacksonville, FL</p>
+				<p>No trackers. No cookies. Just jewelry.</p>
+			</div>
+		</div>
+	</footer>
+
+	<script src="/assets/events-core.js?v=f23b59f8" defer></script>
+	<script src="/assets/home.js?v=704936f9" defer></script>
+	<script src="/assets/reels.js?v=98087155" defer></script>
 	<script src="/contact.js?v=7876f89f" defer></script>
-	<script src="/assets/subscribe.js?v=a879586d" defer></script>
-	<script src="/assets/steel-nav.js?v=967010d3" defer></script>
+	<script src="/assets/subscribe.js?v=9a8aafc7" defer></script>
+	<script src="/assets/steel-nav.js?v=568b114a" defer></script>
 	<!-- pull-to-refresh + auto-update (ptr.js is standalone; keep this one line on any rewrite) -->
 	<script src="/ptr.js?v=45d874aa" defer></script>
 </body>

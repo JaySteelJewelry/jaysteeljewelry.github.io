@@ -30,7 +30,9 @@ a{color:inherit}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--ink)}
 .bar__brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:900;letter-spacing:.16em;font-size:.75rem;text-transform:uppercase}
 .bar__brand img{width:26px;height:auto;filter:grayscale(1) contrast(1.2)}
+.bar__links{display:flex;align-items:center;gap:14px}
 .bar__link{font-family:var(--mono);font-size:.6875rem;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;border-bottom:1px solid var(--ink);padding-bottom:2px}
+.bar__link:hover{background:var(--lime)}
 
 /* ticker */
 .ticker{overflow:hidden;background:var(--ink);color:var(--paper);border-bottom:1px solid var(--ink)}
@@ -76,6 +78,9 @@ section{margin:34px 0 0}
 .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .btn[aria-pressed="true"]{background:var(--lime);border-color:var(--ink);color:var(--ink)}
 .btn[aria-pressed="true"]:hover{background:var(--ink);color:var(--lime)}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+.btn:disabled:hover{background:var(--paper);color:var(--ink)}
+.btn--ink:disabled:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 
 /* season: ticket stubs */
 .season{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
@@ -95,6 +100,13 @@ section{margin:34px 0 0}
 .stub__flag{position:absolute;top:-1px;right:-1px;background:var(--hot);color:var(--paper);font-family:var(--mono);font-size:.5625rem;letter-spacing:.14em;text-transform:uppercase;padding:4px 7px}
 .stub--next{background:var(--paper)}
 .stub--next .stub__date{background:var(--lime)}
+/* Past stops: the archive after the season wraps. No buttons, just where we were. */
+.stub--past{background:transparent;border-color:var(--rule)}
+.stub--past::before,.stub--past::after{background:var(--paper);border-color:var(--rule)}
+.stub--past .stub__date{border-right:1px dashed var(--rule)}
+.stub--past .stub__day{font-size:1.45rem;color:var(--ink-2)}
+.stub--past .stub__name{font-size:.95rem;letter-spacing:0;text-transform:none;font-weight:800}
+.stub--past .stub__meta{font-size:.75rem}
 
 /* my season */
 .mine{display:flex;flex-direction:column;gap:8px}

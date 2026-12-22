@@ -7,7 +7,7 @@ import path from "node:path";
 const R = path.resolve(new URL("..", import.meta.url).pathname);
 const rd = (f) => readFileSync(path.join(R, f), "utf8");
 // script-src per page: the retired redirect page runs no scripts at all.
-const PAGES = { "index.html": "'self'", "links/index.html": "'self'", "shop/index.html": "'self'", "links-preview/index.html": "'none'", "404.html": "'self'", "circuit/index.html": "'self'" };
+const PAGES = { "index.html": "'self'", "collection/index.html": "'self'", "markets/index.html": "'self'", "privacy/index.html": "'self'", "links/index.html": "'self'", "shop/index.html": "'self'", "links-preview/index.html": "'none'", "404.html": "'self'", "circuit/index.html": "'self'" };
 
 function policy(f) {
   const m = rd(f).match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);

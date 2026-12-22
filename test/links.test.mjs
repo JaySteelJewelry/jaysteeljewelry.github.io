@@ -1,10 +1,10 @@
-// node --test test/links.test.mjs  — live link-in-bio page (/links/), Oct 28 2026 (copy of links-preview.test.mjs)
+// node --test test/links.test.mjs — live link-in-bio page (/links/)
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const R = new URL('..', import.meta.url).pathname, D = R + 'links/';
 const rd = (f) => readFileSync(D + f, 'utf8');
-const html = rd('index.html'), css = rd('links.css'), js = rd('links.js'), init = rd('theme-init.js');
+const html = rd('index.html'), css = rd('links.css'), js = rd('links.js'), init = readFileSync(R + 'assets/theme-init.js', 'utf8');
 const all = [html, css, js, init].join('\n');
 const cal = createRequire(import.meta.url)(D + 'links.js');
 const NOW = { date: '2026-10-25', time: '12:00' };

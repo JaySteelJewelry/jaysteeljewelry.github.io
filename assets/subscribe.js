@@ -11,7 +11,8 @@
   if (!form) return;
   var input = form.elements.email, note = document.getElementById("sf-note");
   var button = form.querySelector("button");
-  var IDLE = "We keep your address only to send market dates. It is never sold or shared.";
+  var SOURCE = form.getAttribute("data-source") || "home";
+  var IDLE = form.getAttribute("data-idle") || "We keep your address only to send market dates and first looks. It is never sold or shared.";
 
   function say(message) { if (note) { note.textContent = message; note.className = "su__note"; } }
   function bad(message) {
@@ -20,8 +21,8 @@
   }
   function clean(value) { return String(value == null ? "" : value).replace(/[\u0000-\u001F\u007F\s]+/g, "").trim(); }
   function mailto(address) {
-    var body = "Please add " + address + " to the JAY STEEL JEWELRY market-date list.\n\nSent from jaysteeljewelry.github.io";
-    return "mailto:" + TO + "?subject=" + encodeURIComponent("Add me to the market list") +
+    var body = "Please add " + address + " to the JAY STEEL JEWELRY list for market dates and new pieces.\n\nSent from jaysteeljewelry.github.io";
+    return "mailto:" + TO + "?subject=" + encodeURIComponent("Add me to the JAY STEEL list") +
       "&body=" + encodeURIComponent(body).replace(/%0A/g, "%0D%0A");
   }
   function unlock() { if (button) button.disabled = false; }
@@ -44,7 +45,7 @@
     fetch("/api/subscribe", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: address, source: "home" }),
+      body: JSON.stringify({ email: address, source: SOURCE }),
       cache: "no-store",
       signal: ctl ? ctl.signal : undefined
     }).then(function (res) {

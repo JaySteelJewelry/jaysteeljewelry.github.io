@@ -4,5 +4,5 @@
   if (t !== "light" && t !== "auto") t = "dark";
   var eff = t === "auto" ? (window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
   var d = document.documentElement; d.setAttribute("data-theme", eff); d.setAttribute("data-theme-pref", t);
-  var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", eff === "light" ? "#ECEEF1" : "#0E0F11");
+  var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", eff === "light" ? "#F6F1E8" : "#0B0B0D");
 })();

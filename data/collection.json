@@ -1,0 +1,109 @@
+{
+  "updated": "2026-12-21",
+  "forSaleOnline": false,
+  "note": "Lookbook data only. Online checkout is paused, so no prices are published here.",
+  "pieces": [
+    {
+      "id": "gold-cuban-chain",
+      "name": "Gold Cuban Chain",
+      "category": "necklaces",
+      "categoryLabel": "Necklace",
+      "material": "18K gold plating over 316L stainless steel",
+      "summary": "Close-set curb links with real presence. Layer two, or let one do the talking.",
+      "details": [
+        "Close-set curb links",
+        "Polished gold-tone finish over 316L stainless steel",
+        "Shown layered in two widths"
+      ],
+      "video": "/media/reels/web/gold-cuban-chain.mp4",
+      "poster": "/media/reels/web/gold-cuban-chain.jpg",
+      "alt": "Model wearing two gold-tone Cuban link chains",
+      "featured": true
+    },
+    {
+      "id": "necklace-earring-gift-set",
+      "name": "Necklace + Earring Gift Set",
+      "category": "sets",
+      "categoryLabel": "Gift set",
+      "material": "18K gold plating over 316L stainless steel",
+      "summary": "An open-drop pendant on a twisted chain, paired with matching earrings.",
+      "details": [
+        "Open-drop pendant on a twisted rope chain",
+        "Matching drop earrings",
+        "A matching pair to give or keep"
+      ],
+      "video": "/media/reels/web/necklace-earring-gift-set.mp4",
+      "poster": "/media/reels/web/necklace-earring-gift-set.jpg",
+      "alt": "Gold-tone open-drop pendant necklace on a white surface",
+      "featured": true
+    },
+    {
+      "id": "chunky-hoop-earrings",
+      "name": "Chunky Hoop Earrings",
+      "category": "earrings",
+      "categoryLabel": "Earrings",
+      "material": "Gold-tone and steel finishes over 316L stainless steel",
+      "summary": "A rounded, sculpted hoop with a polished curve that catches the light.",
+      "details": [
+        "Sculpted, rounded hoop",
+        "Shown in gold tone and steel",
+        "Hinge closure"
+      ],
+      "video": "/media/reels/web/chunky-hoop-earrings.mp4",
+      "poster": "/media/reels/web/chunky-hoop-earrings.jpg",
+      "alt": "Pair of chunky gold-tone hoop earrings on a white surface",
+      "featured": true
+    },
+    {
+      "id": "gold-rope-chain",
+      "name": "Gold Rope Chain",
+      "category": "necklaces",
+      "categoryLabel": "Necklace",
+      "material": "Gold-tone finish over 316L stainless steel",
+      "summary": "Twisted links that catch the light from every angle. A classic on its own, or under a pendant.",
+      "details": [
+        "Twisted rope link",
+        "Polished gold-tone finish over 316L stainless steel",
+        "Shown in gold tone and steel"
+      ],
+      "video": "/media/reels/web/gold-rope-chain.mp4",
+      "poster": "/media/reels/web/gold-rope-chain.jpg",
+      "alt": "Model wearing a twisted rope chain over a black top",
+      "featured": false
+    },
+    {
+      "id": "gold-figaro-chain",
+      "name": "Gold Figaro Chain",
+      "category": "necklaces",
+      "categoryLabel": "Necklace",
+      "material": "Gold-tone finish over 316L stainless steel",
+      "summary": "A finer chain with an alternating link pattern, made for layering.",
+      "details": [
+        "Alternating Figaro link pattern",
+        "Polished gold-tone finish over 316L stainless steel",
+        "A lighter weight for layering"
+      ],
+      "video": "/media/reels/web/gold-figaro-chain.mp4",
+      "poster": "/media/reels/web/gold-figaro-chain.jpg",
+      "alt": "Fine gold-tone Figaro chain worn at the collarbone in sunlight",
+      "featured": false
+    },
+    {
+      "id": "bracelet-stack-set",
+      "name": "5-Piece Bracelet Stack",
+      "category": "bracelets",
+      "categoryLabel": "Bracelets",
+      "material": "Gold-tone finishes over 316L stainless steel",
+      "summary": "Five bracelets, one easy stack: paperclip, herringbone, bead, curb and rope.",
+      "details": [
+        "Five gold-tone bracelets",
+        "Paperclip, herringbone, bead, curb and rope links",
+        "Wear the full stack or pick one"
+      ],
+      "video": "/media/reels/web/bracelet-stack-set.mp4",
+      "poster": "/media/reels/web/bracelet-stack-set.jpg",
+      "alt": "Five gold-tone bracelets stacked on a wrist",
+      "featured": false
+    }
+  ]
+}

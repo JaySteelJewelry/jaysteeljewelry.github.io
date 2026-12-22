@@ -101,11 +101,26 @@ test("the service worker pre-caches the shell and keeps market data network-firs
 });
 
 test("the app is reachable from the site menu without turning into a second site map", () => {
-  for (const page of ["index.html", "links/index.html", "shop/index.html"]) {
+  for (const page of ["index.html", "collection/index.html", "markets/index.html", "privacy/index.html", "links/index.html", "shop/index.html", "404.html"]) {
     const h = rd(page);
     assert.equal((h.match(/href="\/circuit\/"/g) || []).length, 1, page + ": one Circuit link");
     assert.equal((h.match(/id="smenu"/g) || []).length, 1, page + ": one menu");
   }
+});
+
+test("off-season and the collection lookbook ship in the Circuit, not the retired shop feed", () => {
+  const js = rd("circuit/app.js");
+  assert.match(js, /season has wrapped/);
+  assert.match(js, /\/markets\/#notify/);
+  assert.match(js, /\/data\/collection\.json/);
+  const validated = /core\.pickPast\(core\.usableEvents\(/.test(js) || (/usable = core\.usableEvents\(/.test(js) && /core\.pickPast\(usable\b/.test(js));
+  assert.ok(validated, "the Circuit validates the feed before pickPast");
+  assert.match(js, /bring-btn/);
+  assert.doesNotMatch(js, /\/products\.json/);
+  assert.match(html, /id="bring-btn"/);
+  assert.match(html, /id="season-title"/);
+  assert.match(html, /href="\/collection\/"/);
+  assert.match(html, /href="\/markets\/"/);
 });
 
 test("scrolling stays cheap: the marquee is composited and pauses, offscreen sections are skipped", () => {
