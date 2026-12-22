@@ -50,14 +50,15 @@ body.st-lock{overflow:hidden}
 .btn--sm{min-height:40px;padding:0 1rem;font-size:.64rem}
 .btn:disabled,.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;transform:none;filter:none}
 
-.eyebrow{display:inline-flex;align-items:center;gap:.65rem;margin:0;font-size:.66rem;font-weight:700;letter-spacing:.24em;text-transform:uppercase;line-height:1.5;color:var(--st-accent)}
-.eyebrow::before{content:"";width:22px;height:1px;background:currentColor;flex:0 0 auto}
+/* Block text so a long label wraps like a sentence on a narrow phone (never as two squeezed flex columns). */
+.eyebrow{display:block;margin:0;font-size:.7rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;line-height:1.5;color:var(--st-accent)}
+.eyebrow::before{content:"";display:inline-block;width:22px;height:1px;background:currentColor;vertical-align:middle;margin-right:.65rem;transform:translateY(-1px)}
 
 /* ---------- top bar ---------- */
 .sbar{position:sticky;top:0;z-index:60;background:var(--st-bar);-webkit-backdrop-filter:saturate(1.3) blur(16px);backdrop-filter:saturate(1.3) blur(16px);padding-top:env(safe-area-inset-top);font-family:var(--st-sans)}
 .sbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(217,179,108,.55) 22%,rgba(217,179,108,.28) 70%,transparent)}
 .sbar__in{max-width:var(--st-max);margin:0 auto;height:var(--st-nav-h);padding:0 clamp(14px,3vw,28px);display:flex;align-items:center;gap:14px}
-.sbar__brand{display:inline-flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:var(--st-text);font-weight:800;font-size:.76rem;letter-spacing:.2em;white-space:nowrap}
+.sbar__brand{display:inline-flex;align-items:center;gap:10px;min-width:0;min-height:44px;text-decoration:none;color:var(--st-text);font-weight:800;font-size:.76rem;letter-spacing:.2em;white-space:nowrap}
 .sbar__brand img{width:30px;height:auto;flex:0 0 auto}
 .sbar__brand span{overflow:hidden;text-overflow:ellipsis}
 .sbar__brand:hover{color:var(--st-text)}

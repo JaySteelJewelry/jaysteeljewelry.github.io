@@ -72,10 +72,13 @@ test('latest post: caption never shows a store link; data file shape', () => {
   assert.ok(!/textContent = [^;]*innerHTML/.test(js));
   if (existsSync(R + 'data/latest_post.json')) {
     const d = JSON.parse(rd('data/latest_post.json'));
-    assert.ok(d.latest && /^https:\/\//.test(d.latest.permalink));
-    assert.doesNotMatch(JSON.stringify(d.latest), /square/i);
-    if (d.latest.caption) assert.doesNotMatch(home.cleanCaption(d.latest.caption), /\d+\s+[A-Z][\w']*\s+(?:Way|St|Ave|Rd|Blvd|Dr|Ln|Ct|Pl|Pkwy)\b/);
-    if (d.latest.image) assert.ok(existsSync(R + d.latest.image.split('?')[0].slice(1)), 'latest image missing');
+    // `latest: null` is the honest empty state: the home page shows the Follow card and makes no 404 request.
+    assert.ok(d.latest === null || (d.latest && /^https:\/\//.test(d.latest.permalink)));
+    if (d.latest) {
+      assert.doesNotMatch(JSON.stringify(d.latest), /square/i);
+      if (d.latest.caption) assert.doesNotMatch(home.cleanCaption(d.latest.caption), /\d+\s+[A-Z][\w']*\s+(?:Way|St|Ave|Rd|Blvd|Dr|Ln|Ct|Pl|Pkwy)\b/);
+      if (d.latest.image) assert.ok(existsSync(R + d.latest.image.split('?')[0].slice(1)), 'latest image missing');
+    }
   }
 });
 
