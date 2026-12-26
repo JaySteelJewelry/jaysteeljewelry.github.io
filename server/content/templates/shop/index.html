@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="color-scheme" content="dark light">
+	<meta name="theme-color" content="#0B0B0D">
+	<!-- Coming-soon page: no fetches, no ptr.js, no inline styles, so the policy needs neither connect-src nor 'unsafe-inline'. -->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'none'">
+	<script src="/assets/theme-init.js?v=83acc97f"></script>
+	<link rel="icon" href="/favicon.ico" sizes="any">
+	<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+	<link rel="manifest" href="/manifest.webmanifest">
+	<link rel="preload" href="/assets/fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="preload" href="/assets/fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="/assets/steel.css?v=9b3cfe1a">
+	<link rel="stylesheet" href="/assets/flagship.css?v=2ac67a7f">
+	<title>Online shop coming soon · JAY STEEL JEWELRY</title>
+	<meta name="description" content="The JAY STEEL JEWELRY online shop is coming soon. Explore the collection and find us at our next market.">
+	<meta name="robots" content="noindex">
+	<link rel="canonical" href="https://jaysteeljewelry.github.io/shop/">
+</head>
+
+<body class="page">
+	<a class="skip" href="#main">Skip to content</a>
+	<header class="sbar">
+		<div class="sbar__in">
+			<a class="sbar__brand" href="/" aria-label="JAY STEEL JEWELRY home">
+				<picture><source srcset="/assets/mark-steel-96.webp" type="image/webp"><img src="/assets/mark-steel-96.png" alt="" width="96" height="92"></picture><span>JAY STEEL</span>
+			</a>
+			<div class="sbar__tools">
+				<button class="sbar__burger" id="smenu-btn" type="button" aria-expanded="false" aria-controls="smenu" aria-label="Open menu"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+						<path d="M4 7h16M4 12h16M4 17h16" />
+					</svg><span class="sbar__menu-lbl">Menu</span></button>
+			</div>
+		</div>
+	</header>
+		<nav class="smenu" id="smenu" aria-label="Menu" hidden>
+		<div class="smenu__top">
+			<span class="smenu__kicker"><span class="smenu__mark" aria-hidden="true">JS</span>JAY STEEL JEWELRY</span>
+			<button class="smenu__close" id="smenu-close" type="button" aria-label="Close menu"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+					<path d="M5 5l14 14M19 5 5 19" />
+				</svg></button>
+		</div>
+		<div class="smenu__main">
+			<p class="smenu__eyebrow">Menu</p>
+			<ul class="smenu__list"><!--ed-loop:menu-->
+				<li><a class="smenu__link" href="/markets/"><span class="smenu__num" aria-hidden="true">01</span><span class="smenu__lbl">Markets &amp; pop-ups<small>Next dates, archive &amp; calendar</small></span><span class="smenu__go" aria-hidden="true">→</span></a></li><!--/ed-loop:menu-->
+			</ul>
+		</div>
+		<div class="smenu__foot">
+			<a class="smenu__mail" href="mailto:jaysteeljewelry@gmail.com">jaysteeljewelry@gmail.com</a>
+			<p>© 2026 JAY STEEL JEWELRY · Jacksonville, FL</p>
+		</div>
+	</nav>
+
+	<!-- The online shop is intentionally offline until inventory is loaded and checkout is server-priced.
+	     Public pages never link here; this page is noindex and points visitors to the collection and markets. -->
+	<main id="main" class="simple-page">
+		<div class="container">
+			<div class="simple-card">
+				<div class="simple-card__mark">
+					<picture><source srcset="/assets/mark-steel-96.webp" type="image/webp"><img src="/assets/mark-steel-96.png" alt="" width="96" height="92"></picture>
+				</div>
+				<p class="eyebrow"><!--ed:pages.shop.card.eyebrow-->Online shop<!--/ed:pages.shop.card.eyebrow--></p>
+				<h1 class="simple-card__title"><!--ed:pages.shop.card.title-->Online shop coming soon<!--/ed:pages.shop.card.title--></h1>
+				<p class="simple-card__lede"><!--ed:pages.shop.card.lede-->Online checkout is paused while we focus on markets and new pieces. Come try pieces on in person, or browse the collection and ask us about a piece.<!--/ed:pages.shop.card.lede--></p>
+				<div class="simple-card__actions">
+					<!--ed-if:pub:collection--><a class="btn btn--gold" href="/collection/">Explore the collection</a><!--/ed-if:pub:collection-->
+					<!--ed-if:pub:markets--><a class="btn btn--line" href="/markets/">Find a market</a><!--/ed-if:pub:markets-->
+				</div>
+				<p class="simple-card__links"><a href="/">Home</a> · <a href="mailto:jaysteeljewelry@gmail.com">Email us</a></p>
+			</div>
+		</div>
+	</main>
+
+	<script src="/assets/steel-nav.js?v=96043c32" defer></script>
+</body>
+
+</html>

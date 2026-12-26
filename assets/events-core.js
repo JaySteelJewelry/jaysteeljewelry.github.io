@@ -1,12 +1,12 @@
-/* JAY STEEL JEWELRY — one copy of the market rules, shared by the home page and /links/.
-   Before this file, assets/home.js and links/links.js each had their own nowET / isDate / displayName /
+/* JAY STEEL JEWELRY — one copy of the market rules, shared by the landing page at /, /markets/ and the Circuit.
+   Before this file, the old home script and the link-in-bio script each had their own nowET / isDate / displayName /
    cityOf / place / hours / pickEvents — the same logic twice, and the two copies had already drifted
    (one stripped "(...)" from names and venues, the other dropped a venue that repeated the event name).
    Both behaviours matter, so both live here once and every page calls the same function.
 
    Public rule, unchanged: an event shows only if its id is on data/approved_events.json, or it is
    approved/booked AND paid; never Hyatt Place, never Park Street, never a street address.
-   Loaded before home.js / links.js. Node tests get it through module.exports, the browser through window.JSJEvents. */
+   Loaded before landing.js / markets.js / circuit/app.js. Node tests get it through module.exports, the browser through window.JSJEvents. */
 (function (root, factory) {
   "use strict";
   var api = factory(root);
@@ -61,7 +61,7 @@
 
   /* Calendar dates for the page: "Sun, Dec 13", or "Sun, Dec 13 – Tue, Dec 15" for a multi-day stop.
      A one-day event reads exactly as it always did — the range appears only when endDate says so, so
-     the home card, /links/ and the Circuit app cannot disagree about how long a stop runs. */
+     the landing page, /markets/ and the Circuit app cannot disagree about how long a stop runs. */
   var DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function shortDate(d) {
@@ -114,8 +114,8 @@
     });
   }
 
-  /* The season already lived: public stops whose last day is behind us, newest first. The home page,
-     the links page, the markets archive and the Circuit app all use this so an empty season still has a
+  /* The season already lived: public stops whose last day is behind us, newest first. The landing page,
+     the markets archive and the Circuit app all use this so an empty season still has a
      truthful story to tell. `limit` <= 0 returns every past stop. */
   function pickPast(data, now, approved, limit) {
     now = now || nowET();
@@ -204,7 +204,7 @@
   function daysBetween(a, b) { return Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5); }
   function stamp() { return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z"); }
 
-  var LINKS_PAGE = "https://jaysteeljewelry.github.io/links/";
+  var LINKS_PAGE = "https://jaysteeljewelry.github.io/";
 
   /* Minutes back from the start to 19:00 the evening before — the reminder trigger. Relative to
      DTSTART, so it lands at the same local hour even across a daylight-saving change. A date-only
@@ -227,7 +227,7 @@
     return ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc(when), "TRIGGER:-" + duration(eveningBefore(e)), "END:VALARM"];
   }
 
-  /* Calendar files for /links/, the Circuit app and /season.ics: venue + city only, no street address,
+  /* Calendar files for the landing page, the Circuit app and /season.ics: venue + city only, no street address,
      Eastern time. A VCALENDAR may carry exactly one VTIMEZONE, so the block belongs to whoever owns the
      file, not to each event — one builder for a single stop, and buildSeasonICS for the whole season. */
   function headLines() {
@@ -263,7 +263,7 @@
     return L.map(foldLine).join("\r\n") + "\r\n";
   }
   /** The whole season as one subscribable calendar — the file behind /season.ics. Every event points
-      at /links/, never back at this file, and carries an evening-before reminder. */
+      at the landing page, never back at this file, and carries an evening-before reminder. */
   function buildSeasonICS(events, dtstamp) {
     var list = (Array.isArray(events) ? events : []).filter(function (e) { return e && isDate(e.date); });
     var L = headLines().concat([

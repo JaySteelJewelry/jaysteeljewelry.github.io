@@ -3,7 +3,7 @@
    The site serves data/events.json from this repo, so publishing a change means committing that file.
    This pulls the upstream copy, validates it, projects it to the public fields (see feed-projection.mjs)
    and only then writes — one bad entry upstream never lands, and internal rows never ship. */
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { project, sourceURL } from "./feed-projection.mjs";
 import { seasonICS, readApproved } from "./season-ics.mjs";
@@ -13,6 +13,18 @@ const core = createRequire(import.meta.url)("../assets/events-core.js");
 const UPSTREAM = sourceURL();
 const OUT = new URL("../data/events.json", import.meta.url);
 const ICS = new URL("../season.ics", import.meta.url);
+const FORCE = process.argv.includes("--force");
+
+// A feed edited in Studio belongs to the owner: the daily upstream sync must never silently replace it.
+try {
+  const existing = JSON.parse(await readFile(OUT, "utf8"));
+  if (!FORCE && existing && existing.managedBy === "studio") {
+    console.log("data/events.json is managed in Studio (managedBy: studio) — upstream sync skipped. Run with --force to replace it with upstream.");
+    process.exit(0);
+  }
+} catch (e) {
+  if (e.code !== "ENOENT") console.warn(`could not read the current data/events.json (${e.message}) — continuing`);
+}
 
 try {
   const res = await fetch(UPSTREAM);

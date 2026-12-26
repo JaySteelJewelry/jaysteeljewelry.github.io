@@ -29,11 +29,12 @@ needs no login, sets no cookies and loads no third-party code.
 | Area | What a visitor gets |
 | --- | --- |
 | Brand | A new graphite-and-champagne identity using local Cormorant and Montserrat fonts, with light and dark themes. |
-| Home | A full editorial page: hero, featured collection, materials standard, live market panel, latest post, email signup, FAQ and contact. |
+| Home (`/`) | The landing page (the old `/links/` content, moved to the root): brand mark, link tiles, social grid, "Find us at" calendar with season subscription, share row and email. `/links/` no longer exists. |
 | Collection (`/collection/`) | Six pieces with real product video, materials, details, category filters and an email inquiry for each piece. No cart, no prices, no checkout. |
 | Markets (`/markets/`) | Next stop with countdown, full upcoming list, the complete past season archive, calendar subscriptions and email signup. |
 | The Circuit (`/circuit/`) | The existing installable, offline market app now handles the off-season with a season recap and a clear next step. |
-| Links (`/links/`) | The link-in-bio page now leads with the collection and keeps the socials, calendar and sharing tools. |
+| Menu & theme | A full-screen hamburger menu (numbered editorial rows, Contact, JAY STEEL HQ), with the dark/light toggle in the top bar on every page. |
+| Studio visibility | Every page has Published and Show in menu switches in `/admin/`; unpublishing deletes the public page (its URL 404s) and hides every link to it. |
 | Privacy & accessibility (`/privacy/`) | Plain-English data policy, unsubscribe route and an accessibility commitment. |
 | Shop (`/shop/`) | Stays closed and `noindex`. It points visitors to the collection and markets instead of pretending to sell. |
 

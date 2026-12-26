@@ -88,7 +88,7 @@ test("entries that would corrupt the season are dropped and reported", () => {
 });
 
 test("a multi-day stop reads as a range, a one-day stop as a single date", () => {
-  // One shared formatter: the home card, /links/ and the Circuit app must not disagree about the run.
+  // One shared formatter: the landing page, /markets/ and the Circuit app must not disagree about the run.
   assert.equal(core.dateRange(good()), "Sun, Dec 13");
   assert.equal(core.dateRange(good({ endDate: "2026-12-13" })), "Sun, Dec 13", "a same-day endDate is not a range");
   assert.equal(core.dateRange(good({ endDate: "2026-12-15" })), "Sun, Dec 13 – Tue, Dec 15");
@@ -132,7 +132,7 @@ test("the feed lives in this repo and every page reads it first", () => {
     "and must show something while the season is live",
   );
 
-  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
+  for (const [page, file] of [["landing", "assets/landing.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
     const src = rd(file);
     const local = src.indexOf("/data/events.json");
     assert.ok(local > 0, page + " must read the vendored feed");
@@ -216,7 +216,7 @@ test("the published feed carries only public fields", async () => {
 test("every page validates before it filters", () => {
   // Three pages read the same hand-edited feed; all three run the validator before pickEvents, so a typo
   // cannot reach the public site through whichever page happens to be cached.
-  for (const [page, file] of [["home", "assets/home.js"], ["links", "links/links.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
+  for (const [page, file] of [["landing", "assets/landing.js"], ["markets", "assets/markets.js"], ["circuit", "circuit/app.js"]]) {
     const src = rd(file);
     // Only validated entries may reach the filter: either the validator is the argument to pickEvents,
     // or a local holds the validated list that pickEvents reads.
@@ -412,7 +412,8 @@ test("the season subscription points at the page and reminds subscribers the eve
 
   // A subscriber already has the calendar; sending them back to the file is a dead end.
   assert.doesNotMatch(ics, /season\.ics/, "no event may link to the calendar file itself");
-  assert.equal((flat.match(/URL:https:\/\/jaysteeljewelry\.github\.io\/links\//g) || []).length, 2);
+  assert.equal((flat.match(/URL:https:\/\/jaysteeljewelry\.github\.io\//gm) || []).length, 2);
+  assert.ok(!ics.includes("/links/"), "the old /links/ page is never referenced");
 
   assert.equal((ics.match(/BEGIN:VALARM/g) || []).length, 2, "one reminder per stop");
   assert.equal((flat.match(/ACTION:DISPLAY/g) || []).length, 2);

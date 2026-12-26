@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="robots" content="noindex">
+	<meta name="color-scheme" content="dark">
+	<meta name="theme-color" content="#0B0B0D">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://jaysteeljewelry.github.io data:; font-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'">
+	<title>Studio · JAY STEEL JEWELRY</title>
+	<link rel="icon" href="/favicon.ico" sizes="any">
+	<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+	<link rel="preload" href="/assets/fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="/admin/admin.css?v=b58dda0e">
+</head>
+
+<body class="st">
+	<a class="st-skip" href="#main">Skip to Studio</a>
+	<header class="st-bar">
+		<div class="st-bar__brand">
+			<img src="/assets/mark-steel-96.png" width="96" height="92" alt="">
+			<span><b>JAY STEEL</b> Studio</span>
+		</div>
+		<div class="st-bar__tools">
+			<span class="st-pill" id="mode-pill" hidden></span>
+			<a class="st-btn st-btn--ghost" href="/" target="_blank" rel="noopener noreferrer">View site</a>
+			<button class="st-btn st-btn--ghost" id="reload-btn" type="button" hidden>Reload</button>
+			<button class="st-btn st-btn--ghost" id="logout-btn" type="button" hidden>Log out</button>
+			<button class="st-btn st-btn--gold" id="publish-btn" type="button" hidden disabled>Publish changes</button>
+		</div>
+	</header>
+
+	<main id="main" class="st-main">
+		<section class="st-login" id="login-view" hidden aria-labelledby="login-title">
+			<p class="st-eyebrow">Content studio</p>
+			<h1 id="login-title">Sign in to update the site.</h1>
+			<p class="st-muted" id="login-note">Every page, the collection, the market season and the latest post — edited here and published to the live site.</p>
+			<form id="login-form" class="st-login__form" novalidate>
+				<label class="st-field">
+					<span>Password</span>
+					<input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="400">
+				</label>
+				<button class="st-btn st-btn--gold" id="login-btn" type="submit">Sign in</button>
+				<p class="st-msg" id="login-msg" role="alert"></p>
+			</form>
+		</section>
+
+		<section id="app-view" hidden>
+			<nav class="st-tabs" id="tabs" aria-label="Studio sections"></nav>
+			<div class="st-note" id="tab-note"></div>
+			<div id="panel"></div>
+		</section>
+
+		<section class="st-login" id="offline-view" hidden aria-labelledby="offline-title">
+			<p class="st-eyebrow">Studio</p>
+			<h1 id="offline-title">Studio is not available on this host.</h1>
+			<p class="st-muted">The admin API runs on the server host (Vercel, Netlify or <code>npm start</code> locally), not on GitHub Pages. Open <code>/admin/</code> on the deployment that serves <code>/api/admin/*</code>, or run <code>npm start</code> and open <code>http://localhost:8787/admin/</code>.</p>
+		</section>
+
+		<noscript>
+			<p class="st-note">Studio needs JavaScript to edit content.</p>
+		</noscript>
+	</main>
+
+	<div class="st-toast" id="toast" role="status" aria-live="polite" hidden></div>
+	<script src="/admin/admin.js?v=993a295d" defer></script>
+</body>
+
+</html>

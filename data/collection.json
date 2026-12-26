@@ -18,7 +18,8 @@
       "video": "/media/reels/web/gold-cuban-chain.mp4",
       "poster": "/media/reels/web/gold-cuban-chain.jpg",
       "alt": "Model wearing two gold-tone Cuban link chains",
-      "featured": true
+      "featured": true,
+      "care": "wipe with a soft, dry cloth. Keep away from perfume, lotion and pool water, and store dry."
     },
     {
       "id": "necklace-earring-gift-set",
@@ -35,7 +36,8 @@
       "video": "/media/reels/web/necklace-earring-gift-set.mp4",
       "poster": "/media/reels/web/necklace-earring-gift-set.jpg",
       "alt": "Gold-tone open-drop pendant necklace on a white surface",
-      "featured": true
+      "featured": true,
+      "care": "wipe each piece with a soft, dry cloth. Keep away from perfume, lotion and pool water, and store dry."
     },
     {
       "id": "chunky-hoop-earrings",
@@ -52,7 +54,8 @@
       "video": "/media/reels/web/chunky-hoop-earrings.mp4",
       "poster": "/media/reels/web/chunky-hoop-earrings.jpg",
       "alt": "Pair of chunky gold-tone hoop earrings on a white surface",
-      "featured": true
+      "featured": true,
+      "care": "wipe with a soft, dry cloth after wearing. Keep away from perfume, lotion and pool water, and store dry."
     },
     {
       "id": "gold-rope-chain",
@@ -69,7 +72,8 @@
       "video": "/media/reels/web/gold-rope-chain.mp4",
       "poster": "/media/reels/web/gold-rope-chain.jpg",
       "alt": "Model wearing a twisted rope chain over a black top",
-      "featured": false
+      "featured": false,
+      "care": "wipe with a soft, dry cloth. Keep away from perfume, lotion and pool water, and store dry."
     },
     {
       "id": "gold-figaro-chain",
@@ -86,7 +90,8 @@
       "video": "/media/reels/web/gold-figaro-chain.mp4",
       "poster": "/media/reels/web/gold-figaro-chain.jpg",
       "alt": "Fine gold-tone Figaro chain worn at the collarbone in sunlight",
-      "featured": false
+      "featured": false,
+      "care": "wipe with a soft, dry cloth. Keep away from perfume, lotion and pool water, and store dry."
     },
     {
       "id": "bracelet-stack-set",
@@ -103,7 +108,8 @@
       "video": "/media/reels/web/bracelet-stack-set.mp4",
       "poster": "/media/reels/web/bracelet-stack-set.jpg",
       "alt": "Five gold-tone bracelets stacked on a wrist",
-      "featured": false
+      "featured": false,
+      "care": "wipe with a soft, dry cloth. Keep away from perfume, lotion and pool water, and store dry."
     }
   ]
 }

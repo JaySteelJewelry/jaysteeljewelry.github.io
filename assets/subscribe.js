@@ -5,7 +5,9 @@
    dropped, which is how the contact form has always worked. Nothing here is parsed as markup. */
 (function (root) {
   "use strict";
-  var TO = "jaysteeljewelry@gmail.com";
+  // Use the address the page already links to (site.email in Studio), with a literal fallback.
+  var mailLink = document.querySelector('a[href^="mailto:"]');
+  var TO = (mailLink && mailLink.getAttribute("href").replace(/^mailto:/, "").split("?")[0]) || "jaysteeljewelry@gmail.com";
   var EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
   var form = document.getElementById("sform");
   if (!form) return;

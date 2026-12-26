@@ -28,10 +28,10 @@ a{color:inherit}
 
 /* top bar */
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--ink)}
-.bar__brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:900;letter-spacing:.16em;font-size:.75rem;text-transform:uppercase}
+.bar__brand{display:inline-flex;align-items:center;gap:9px;min-height:44px;text-decoration:none;font-weight:900;letter-spacing:.16em;font-size:.75rem;text-transform:uppercase}
 .bar__brand img{width:26px;height:auto;filter:grayscale(1) contrast(1.2)}
 .bar__links{display:flex;align-items:center;gap:14px}
-.bar__link{font-family:var(--mono);font-size:.6875rem;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;border-bottom:1px solid var(--ink);padding-bottom:2px}
+.bar__link{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;font-family:var(--mono);font-size:.6875rem;letter-spacing:.14em;text-transform:uppercase;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .bar__link:hover{background:var(--lime)}
 
 /* ticker */
@@ -97,7 +97,7 @@ section{margin:34px 0 0}
 .stub__meta{margin:5px 0 0;font-size:.8125rem;color:var(--ink-2)}
 .stub__row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .stub .btn{min-height:40px;padding:0 11px;font-size:.6875rem}
-.stub__flag{position:absolute;top:-1px;right:-1px;background:var(--hot);color:var(--paper);font-family:var(--mono);font-size:.5625rem;letter-spacing:.14em;text-transform:uppercase;padding:4px 7px}
+.stub__flag{position:absolute;top:-1px;right:-1px;background:var(--hot);color:var(--paper);font-family:var(--mono);font-size:.625rem;letter-spacing:.14em;text-transform:uppercase;padding:4px 7px}
 .stub--next{background:var(--paper)}
 .stub--next .stub__date{background:var(--lime)}
 /* Past stops: the archive after the season wraps. No buttons, just where we were. */
@@ -135,7 +135,7 @@ section{margin:34px 0 0}
 .foot{margin-top:36px;padding:18px;border-top:1px solid var(--ink);background:var(--ink);color:var(--paper);font-size:.75rem}
 .foot p{margin:0 0 6px}
 .foot__sync{font-family:var(--mono);font-size:.625rem;letter-spacing:.14em;text-transform:uppercase;color:#B9AF9C}
-.foot__links a{color:var(--paper);text-decoration:underline;text-underline-offset:3px}
+.foot__links a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--paper);text-decoration:underline;text-underline-offset:3px}
 .foot__links a:hover{color:var(--lime)}
 
 @media (min-width:640px){

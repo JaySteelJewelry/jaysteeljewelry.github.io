@@ -1,6 +1,8 @@
 /* Contact: builds an email to JAY STEEL JEWELRY in the customer's own mail app (mailto). No backend, nothing stored. */
 (function () {
-  var TO = "jaysteeljewelry@gmail.com";
+  // The address shown on the page is the source of truth (data/content.json -> site.email); keep the literal as a fallback.
+  var addr = document.querySelector(".cdirect__addr");
+  var TO = (addr && addr.textContent.trim()) || "jaysteeljewelry@gmail.com";
   var form = document.getElementById("cform"); if (!form) return;
   var f = { name: form.elements.name, email: form.elements.email, topic: form.elements.topic, message: form.elements.message };
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

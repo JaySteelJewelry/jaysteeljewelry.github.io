@@ -1,7 +1,7 @@
 /* The public shape of the season feed.
    data/events.json is served from this repo, so it carries only what the pages render. The upstream
    working rows (notes, fees, contacts, application state, next steps) stay in the logistics repo.
-   Every field below is read by assets/events-core.js, assets/home.js, links/links.js or circuit/app.js —
+   Every field below is read by assets/events-core.js, assets/landing.js, assets/markets.js or circuit/app.js —
    add it here first if a page ever needs more. */
 
 import core from "../assets/events-core.js";
@@ -21,8 +21,10 @@ export const PUBLIC_FIELDS = [
   "city", // derived from `address` below — never copied raw, the street does not ship
 ];
 
-/* Feed-level provenance, nothing personal. */
-export const META_FIELDS = ["updated", "timezone"];
+/* Feed-level provenance, nothing personal. `managedBy: "studio"` marks a feed the owner edits in the
+   Studio admin: the upstream sync then leaves it alone unless run with --force, and the freshness check
+   does not tell the owner to run a sync that would overwrite their edits. */
+export const META_FIELDS = ["updated", "timezone", "managedBy"];
 
 /* Where a fresh copy of the feed lives. The sync and check:freshness read this one value, so the file
    the site ships and the file it is compared against can never turn out to be two different feeds. */

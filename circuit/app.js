@@ -93,6 +93,10 @@
 
   /* ---------- DOM ---------- */
 
+  // The footer's mailto link is rendered from Studio (site.email); follow it when one is on the page.
+  var mailLink = document.querySelector('.foot__links a[href^="mailto:"]');
+  if (mailLink) EMAIL = mailLink.href.replace(/^mailto:/, "").split("?")[0];
+
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -189,10 +193,15 @@
         ? ev.pastTotal + " public stops are in the books. New dates are coming soon — join the list and we'll tell you where we'll be next."
         : "Follow @jaysteeljewelry on Instagram — dates land there first.";
       cdEl.hidden = true;
-      var join = el("a", "btn btn--ink"); join.href = "/markets/#notify";
-      join.appendChild(el("span", null, "Get dates by email")); acts.appendChild(join);
-      var coll = el("a", "btn"); coll.href = "/collection/";
-      coll.appendChild(el("span", null, "Explore the collection")); acts.appendChild(coll);
+      // Only offer pages that are published right now: the server renders these header links with the same flags.
+      if (document.querySelector('.bar__links a[href="/markets/"]')) {
+        var join = el("a", "btn btn--ink"); join.href = "/markets/#notify";
+        join.appendChild(el("span", null, "Get dates by email")); acts.appendChild(join);
+      }
+      if (document.querySelector('.bar__links a[href="/collection/"]')) {
+        var coll = el("a", "btn"); coll.href = "/collection/";
+        coll.appendChild(el("span", null, "Explore the collection")); acts.appendChild(coll);
+      }
       var ig = el("a", "btn"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
       ig.appendChild(el("span", null, "Follow on Instagram")); acts.appendChild(ig);
       sr.textContent = ev.past.length ? "The season has wrapped. New dates are coming soon." : "No confirmed dates right now.";

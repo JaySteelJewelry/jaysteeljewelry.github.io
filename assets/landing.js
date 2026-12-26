@@ -1,6 +1,6 @@
-/* JAY STEEL JEWELRY — "Find us at" calendar for the link-in-bio page.
+/* JAY STEEL JEWELRY — "Find us at" calendar for the landing page at /.
    The market rules (approval gate, no Hyatt Place, no Park Street, venue + city only) live once in
-   /assets/events-core.js, shared with the home page and the Circuit; this file adds the calendar layout,
+   /assets/events-core.js, shared with /markets/ and the Circuit; this file adds the calendar layout,
    the .ics download and the Google Calendar link. Built with DOM nodes + textContent only (data is never
    parsed as markup). */
 (function (root) {
@@ -16,9 +16,14 @@
     "/data/approved_events.json",
     "https://raw.githubusercontent.com/JaySteelJewelry/jaysteeljewelry.github.io/main/data/approved_events.json"
   ];
-  var PAGE = "https://jaysteeljewelry.github.io/links/";
+  var PAGE = "https://jaysteeljewelry.github.io/";
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var DOC = typeof document !== "undefined" ? document : null;
+  /* The landing page shows a Markets button only while /markets/ is published; the off-season links follow it. */
+  var hasMarkets = !!(DOC && DOC.querySelector(".links a[href='/markets/']"));
+  var mailLink = DOC && DOC.querySelector('.foot__mail');
+  var TO = (mailLink && mailLink.href.replace(/^mailto:/, "").split("?")[0]) || "jaysteeljewelry@gmail.com";
 
   /* Calendar files and Google Calendar links come from /assets/events-core.js — one implementation,
      shared with the Circuit app. */
@@ -101,8 +106,11 @@
     }
     var acts = el("div", "cal__off-actions");
     var ig = el("a", "btn btn--gold", "Follow on Instagram"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
-    var more = el("a", "btn btn--line", "Markets & archive"); more.href = "/markets/";
-    acts.appendChild(ig); acts.appendChild(more);
+    acts.appendChild(ig);
+    if (hasMarkets) {
+      var more = el("a", "btn btn--line", "Markets & archive"); more.href = "/markets/";
+      acts.appendChild(more);
+    }
     wrap.appendChild(acts);
     box.appendChild(wrap);
   }
@@ -112,10 +120,10 @@
     var wrap = el("div", "cal__state cal__off");
     wrap.appendChild(el("p", "cal__off-kicker", "Season update"));
     wrap.appendChild(el("strong", "cal__off-title", "We couldn't load the season just now."));
-    wrap.appendChild(el("p", "cal__off-copy", "Check your connection and try again, or email jaysteeljewelry@gmail.com for the latest dates."));
+    wrap.appendChild(el("p", "cal__off-copy", "Check your connection and try again, or email " + TO + " for the latest dates."));
     var acts = el("div", "cal__off-actions");
     var ig = el("a", "btn btn--gold", "Check Instagram"); ig.href = "https://www.instagram.com/jaysteeljewelry/"; ig.target = "_blank"; ig.rel = "noopener noreferrer";
-    var mail = el("a", "btn btn--line", "Email us for dates"); mail.href = "mailto:jaysteeljewelry@gmail.com";
+    var mail = el("a", "btn btn--line", "Email us for dates"); mail.href = "mailto:" + TO;
     acts.appendChild(ig); acts.appendChild(mail);
     wrap.appendChild(acts);
     box.appendChild(wrap);

@@ -156,6 +156,8 @@ export function assess(opts) {
   const feedDay = feedAsOf(o.feed);
   const icsDay = seasonAsOf(o.ics);
   const age = (day) => ageDays(day, today);
+  // A feed the owner edits in Studio has no upstream to lag behind; its age is still reported.
+  const studioManaged = !!(o.feed && o.feed.managedBy === "studio");
 
   // 1. Is the feed itself moving — and is what ships what upstream actually has?
   const feedAge = age(feedDay);
@@ -174,7 +176,9 @@ export function assess(opts) {
   } else if (feedAge >= failDays) {
     // Old, but the site cannot be fresher than its source: say it loudly, do not fail the run.
     warnings.push(
-      mirrored
+      studioManaged
+        ? `data/events.json was last edited in Studio ${feedAge} days ago (${feedDay}) — add or refresh stops in Studio to keep the season current.`
+        : mirrored
         ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) — upstream has not changed since ${src.day}, so the site cannot be fresher than the feed it mirrors.`
         : src
           ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) and upstream could not be read, so the sync may be behind${src.detail ? ` (${src.detail})` : ""}.`
@@ -182,9 +186,11 @@ export function assess(opts) {
     );
   } else if (feedAge >= warnDays) {
     warnings.push(
-      mirrored
-        ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) — upstream has not changed since, so there is nothing for the sync to pick up.`
-        : `data/events.json was last updated ${feedAge} days ago (${feedDay}) — the daily sync has not changed it in over ${warnDays} days.`,
+      studioManaged
+        ? `data/events.json was last edited in Studio ${feedAge} days ago (${feedDay}) — the season is as current as your last publish in Studio.`
+        : mirrored
+          ? `data/events.json was last updated ${feedAge} days ago (${feedDay}) — upstream has not changed since, so there is nothing for the sync to pick up.`
+          : `data/events.json was last updated ${feedAge} days ago (${feedDay}) — the daily sync has not changed it in over ${warnDays} days.`,
     );
   }
 
@@ -346,8 +352,9 @@ async function main() {
 
   const feedDay = feedAsOf(feed);
   const feedAge = ageDays(feedDay, todayET());
-  // Comparing costs a network read, so it only happens once the age is worth explaining.
-  const source = Number.isFinite(feedAge) && feedAge >= WARN_DAYS ? await readSource(feed) : null;
+  // Comparing costs a network read, so it only happens once the age is worth explaining — and never for
+  // a Studio-managed feed, which has no upstream to lag behind.
+  const source = feed && feed.managedBy !== "studio" && Number.isFinite(feedAge) && feedAge >= WARN_DAYS ? await readSource(feed) : null;
 
   const report = assess({ feed, ics, approved, post, source });
   const f = report.facts;

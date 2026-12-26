@@ -9,6 +9,7 @@
  */
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { handleProducts } from "./api/products.mjs";
 import { handleOrders } from "./api/orders.mjs";
@@ -16,9 +17,21 @@ import { handleCapture } from "./api/capture.mjs";
 import { handleSubscribe } from "./api/subscribe.mjs";
 import { handlePayPalWebhook } from "./api/paypal-webhook.mjs";
 import { handleWebhookRetry } from "./api/webhook-retry.mjs";
+import { handleAdminSession } from "./api/admin/session.mjs";
+import { handleAdminState } from "./api/admin/state.mjs";
+import { handleAdminPublish } from "./api/admin/publish.mjs";
+import { handleAdminUpload } from "./api/admin/upload.mjs";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 const PORT = Number(process.env.PORT || 8787);
+
+// .env.local (git-ignored) holds local secrets such as the Studio password hash.
+const ENV_LOCAL = new URL("../.env.local", import.meta.url);
+if (existsSync(ENV_LOCAL)) {
+  try { process.loadEnvFile(ENV_LOCAL); } catch (e) { console.warn(`could not read .env.local: ${e.message}`); }
+}
+// In local dev Studio always writes this working tree, never GitHub.
+process.env.ADMIN_LOCAL_ROOT = process.env.ADMIN_LOCAL_ROOT || ROOT;
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -47,6 +60,10 @@ const ROUTES = {
   "/api/subscribe": handleSubscribe,
   "/api/paypal-webhook": handlePayPalWebhook,
   "/api/webhook-retry": handleWebhookRetry,
+  "/api/admin/session": handleAdminSession,
+  "/api/admin/state": handleAdminState,
+  "/api/admin/publish": handleAdminPublish,
+  "/api/admin/upload": handleAdminUpload,
 };
 
 /** Turn a node:http request into a Request, run the handler, write the Response back. */
@@ -102,5 +119,6 @@ createServer(async (req, res) => {
     console.error(err);
   }
 }).listen(PORT, "0.0.0.0", () => {
-  console.log(`JAY STEEL dev server on http://localhost:${PORT}  (shop API ${process.env.DATABASE_URL ? "configured" : "not configured"})`);
+  const studio = process.env.ADMIN_PASSWORD_HASH && process.env.ADMIN_SESSION_SECRET ? "configured" : "not configured";
+  console.log(`JAY STEEL dev server on http://localhost:${PORT}  (shop API ${process.env.DATABASE_URL ? "configured" : "not configured"})  (studio ${studio} at /admin/)`);
 });
